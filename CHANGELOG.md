@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Long agent names stay on one line** in the team list and end in "…" when they don't fit (the full name is in the tooltip); the lead tag stays visible. The row's edit and remove buttons no longer take room until you hover it.
 - **A slimmer team list.** The team column shows each agent's face (with its status dot) and name only. What it's doing, its CLI and model, and today's tokens and cost are in its dialog (click its name), and in a tooltip when you hover it.
 - **Share finds your team's app ports.** The Share dialog used to start at port 3000, which is rarely right when the team runs its frontend in Docker. It now lists the project's Docker containers and the ports they publish, the dev servers the agents left running, and the `localhost:` ports mentioned in the chat, likeliest first, already picked. Docker apps also show under *Running now* (Simple) and a new *Apps running* list in Advanced's Details, each with **Open** and **Share**.
 - **Fixed: the Start / Stop team button followed you to other rooms.** Starting one room's team left "Starting…" (and a disabled button) on every room you opened next. Each room's button now shows its own team.
