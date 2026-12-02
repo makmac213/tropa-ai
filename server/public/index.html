@@ -235,14 +235,16 @@
   .agent { display: flex; align-items: flex-start; gap: 8px; padding: 5px 16px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); margin-top: 7px; flex: none; }
   .dot.on { background: var(--ok); }
-  .agent .meta { min-width: 0; }
-  .agent .n { font-weight: 500; }
+  .agent .meta { min-width: 0; flex: 1; }
+  .agent .n { font-weight: 500; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .agent .n .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }   /* one line: long names end in … (the full name is in the tooltip) */
+  .agent .n .lead-tag { flex: none; }
   .agent .s { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .agent .s.now { color: var(--text); } .agent .s.warn { color: var(--human); font-weight: 600; } .agent .s.lim { color: var(--lim); font-weight: 600; }
   #secAgents { white-space: nowrap; } #agentCount { text-transform: none; letter-spacing: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
   #agentScope { color: var(--accent) !important; font-size: 12px !important; white-space: nowrap; }
-  .agent .x { margin-left: auto; opacity: 0; background: none; border: 0; color: var(--muted); cursor: pointer; }
-  .agent:hover .x { opacity: 1; }
+  .agent .x { margin-left: auto; display: none; background: none; border: 0; color: var(--muted); cursor: pointer; flex: none; }
+  .agent:hover .x, .agent:focus-within .x { display: inline-block; }   /* no room taken until needed: names use the full width */
   .agent .meta { cursor: pointer; }
   .agent .meta:hover .n { text-decoration: underline; text-underline-offset: 2px; }
   .agent .s2 { color: var(--muted); }
@@ -1997,9 +1999,9 @@
     const dotCls = (a) => { const p = panes[a.name], st = p?.state; return p?.limit && st !== 'approval' ? 'lim' : st === 'working' ? 'busy' : st === 'approval' ? 'wait' : st === 'idle' ? (bgTasks(p) ? 'bg' : 'idle') : a.online ? 'on' : ''; };
     const isLead = (a) => !!proj && (a.project || '').toLowerCase() === proj && a.name.toLowerCase() === String(state.team[state.current]?.settings?.lead || '').toLowerCase();
     $('#agents').innerHTML = list.length ? list.map((a) => `
-      <div class="agent" title="${esc(agentSummary(a, scoped ? panes[a.name] : null).concat(a.description || []).filter(Boolean).join('\n'))}">
+      <div class="agent" title="${esc([a.name, ...agentSummary(a, scoped ? panes[a.name] : null), a.description].filter(Boolean).join('\n'))}">
         <span class="dot ${dotCls(a)}"></span>${scoped ? `<span class="q-av">${sav(a.name, paneDot(panes[a.name]))}</span>` : ''}
-        <div class="meta" data-edit-agent="${esc(a.name)}" role="button" tabindex="0" title="Wake, restart, clone or edit ${esc(a.name)}"><div class="n">${esc(a.name)}${isLead(a) ? ' <span class="lead-tag">lead</span>' : ''}</div>
+        <div class="meta" data-edit-agent="${esc(a.name)}" role="button" tabindex="0" title="Wake, restart, clone or edit ${esc(a.name)}"><div class="n"><span class="nm">${esc(a.name)}</span>${isLead(a) ? '<span class="lead-tag">lead</span>' : ''}</div>
           ${scoped ? '' : a.project ? `<div class="s">${esc(a.project)}</div>` : ''}</div>
         <button class="x" data-edit-agent="${esc(a.name)}" title="Edit agent" aria-label="Edit agent">${HICON.edit}</button>
         <button class="x" style="margin-left:0" data-del-agent="${esc(a.name)}" title="Remove agent (click twice): stops it and moves its folder to agents/.removed/">×</button>
