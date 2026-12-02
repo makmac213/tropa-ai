@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.png">
-    <img src="docs/assets/logo.png" alt="TropaAI" width="260">
+    <img src="docs/assets/logo.png" alt="TropaAI" width="240">
   </picture>
 </p>
 
