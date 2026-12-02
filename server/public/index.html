@@ -263,7 +263,8 @@
   #agentDlg .err { color: var(--danger); font-size: 12.5px; min-height: 16px; margin: -2px 0 8px; }
   #agentDlg .btns { align-items: center; }
   #agentDlg .btns .danger { margin-right: auto; color: var(--danger); border-color: transparent; background: none; padding-left: 0; }
-  #agentDlg .meta-line { font-size: 12px; color: var(--muted); margin: -6px 0 14px; }
+  #agentDlg .meta-line { font-size: 12.5px; color: var(--muted); margin: -6px 0 14px; line-height: 1.5; }
+  #agentDlg .am-doing { font-size: 14px; color: var(--text); font-weight: 500; margin-bottom: 2px; }
   .me { border-top: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; }
   .gear { background: none; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); cursor: pointer; padding: 2px 7px; font-size: 14px; }
   .gear:hover { color: var(--text); }
@@ -1996,11 +1997,10 @@
     const dotCls = (a) => { const p = panes[a.name], st = p?.state; return p?.limit && st !== 'approval' ? 'lim' : st === 'working' ? 'busy' : st === 'approval' ? 'wait' : st === 'idle' ? (bgTasks(p) ? 'bg' : 'idle') : a.online ? 'on' : ''; };
     const isLead = (a) => !!proj && (a.project || '').toLowerCase() === proj && a.name.toLowerCase() === String(state.team[state.current]?.settings?.lead || '').toLowerCase();
     $('#agents').innerHTML = list.length ? list.map((a) => `
-      <div class="agent" title="${esc(a.description || '')}">
+      <div class="agent" title="${esc(agentSummary(a, scoped ? panes[a.name] : null).concat(a.description || []).filter(Boolean).join('\n'))}">
         <span class="dot ${dotCls(a)}"></span>${scoped ? `<span class="q-av">${sav(a.name, paneDot(panes[a.name]))}</span>` : ''}
         <div class="meta" data-edit-agent="${esc(a.name)}" role="button" tabindex="0" title="Wake, restart, clone or edit ${esc(a.name)}"><div class="n">${esc(a.name)}${isLead(a) ? ' <span class="lead-tag">lead</span>' : ''}</div>
-          ${scoped ? agentLine(a, panes[a.name]) : `<div class="s">${esc([a.project, a.status].filter(Boolean).join(' · ') || (a.last_seen ? 'seen ' + fmtTime(a.last_seen) : ''))}</div>`}
-          ${a.provider || a.model ? `<div class="s s2">${esc([a.provider, a.model].filter(Boolean).join(' · '))}</div>` : ''}${usageToday(a.name, 's s3')}</div>
+          ${scoped ? '' : a.project ? `<div class="s">${esc(a.project)}</div>` : ''}</div>
         <button class="x" data-edit-agent="${esc(a.name)}" title="Edit agent" aria-label="Edit agent">${HICON.edit}</button>
         <button class="x" style="margin-left:0" data-del-agent="${esc(a.name)}" title="Remove agent (click twice): stops it and moves its folder to agents/.removed/">×</button>
       </div>`).join('') : `<div class="agent"><span class="s" style="color:var(--muted)">${scoped ? `No agents in ${esc(proj)} yet` : 'No agents yet'}</span></div>`;
@@ -2015,6 +2015,12 @@
     const p = state.team[room]?.settings?.paused_agents || {};
     const k = Object.keys(p).find((x) => x.toLowerCase() === String(n).toLowerCase());
     return k ? p[k] : null;
+  }
+  /** An agent's details in words, for its dialog and the team list's tooltip: [doing, CLI · model, usage today]. */
+  function agentSummary(a, p) {
+    const doing = p !== null ? (document.createRange().createContextualFragment(agentLine(a, p)).textContent || '').trim() : '';
+    const u = state.usageAgents[String(a.name).toLowerCase()];
+    return [doing, [a.provider, a.model].filter(Boolean).join(' · '), u?.tokens ? `${fmtTok(u.tokens)} tokens${u.cost ? ` · ${fmtUsd(u.cost)}` : ''} today` : ''].filter(Boolean);
   }
   function agentLine(a, p) {
     const pz = pausedAg(state.current, a.name);
@@ -4573,7 +4579,13 @@
     if (!a) return;
     editing = a.name;
     $('#agentDlgTitle').textContent = `Edit ${a.name}`;
-    $('#agentMeta').textContent = [a.online ? '● online' : '○ offline', a.last_seen ? `last seen ${new Date(a.last_seen).toLocaleString()}` : '', a.status ? `status: ${a.status}` : ''].filter(Boolean).join(' · ');
+    {   // its details, which the team list no longer shows: what it's doing, its CLI and model, today's usage
+      const room = a.project ? `project:${a.project.toLowerCase()}` : '', p = state.team[room]?.panes?.[a.name];
+      const [doing, ...rest] = agentSummary(a, room && state.team[room] ? (p || undefined) : null);
+      $('#agentMeta').innerHTML = `<div class="am-doing">${esc(doing || (a.online ? 'Online' : 'Not running'))}${a.status && !String(doing).includes(a.status) ? ` <span class="mut">· “${esc(a.status)}”</span>` : ''}</div>`
+        + (rest.length ? `<div class="am-more">${rest.map(esc).join('<br>')}</div>` : '')
+        + (a.last_seen ? `<div class="am-more">Last seen ${esc(new Date(a.last_seen).toLocaleString())}</div>` : '');
+    }
     $('#agName').value = a.name;
     $('#agProvider').value = a.provider || '';
     $('#agModel').value = a.model || '';
