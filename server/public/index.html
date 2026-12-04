@@ -1943,9 +1943,12 @@
     // lists + paragraphs
     const lines = s.split('\n'); let out = ''; let list = null;
     for (const line of lines) {
-      const ul = line.match(/^\s*[-*•]\s+(.*)/), ol = line.match(/^\s*\d+[.)]\s+(.*)/);
+      const ul = line.match(/^\s*[-*•]\s+(.*)/), ol = line.match(/^\s*(\d{1,9})[.)]\s+(.*)/);
       const kind = ul ? 'ul' : ol ? 'ol' : null;
-      if (kind) { if (list !== kind) { if (list) out += `</${list}>`; out += `<${kind}>`; list = kind; } out += `<li>${(ul || ol)[1]}</li>`; continue; }
+      if (kind) {   // a numbered list keeps the number it was typed with ("2. …" shows as 2)
+        if (list !== kind) { if (list) out += `</${list}>`; const n = ol ? parseInt(ol[1], 10) : 1; out += kind === 'ol' && n !== 1 ? `<ol start="${n}">` : `<${kind}>`; list = kind; }
+        out += `<li>${ul ? ul[1] : ol[2]}</li>`; continue;
+      }
       if (list) { out += `</${list}>`; list = null; }
       if (/^\u0000\d+\u0000$/.test(line.trim())) out += line.trim();
       else if (/^#{1,6}\s+/.test(line)) out += `<p class="md-h">${line.replace(/^#{1,6}\s+/, '')}</p>`;
