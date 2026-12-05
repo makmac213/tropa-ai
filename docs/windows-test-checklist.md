@@ -24,3 +24,11 @@
 - [ ] `tropa init` inside `/mnt/c/...` prints the Windows-drive warning, and `tropa doctor` shows the WSL line.
 - [ ] Read aloud: with Docker Desktop (WSL integration on) Kokoro speaks; without it, ⚙ Settings → System voices uses Windows voices.
 - [ ] Optional: ngrok inside Ubuntu, then 🌐 Share for a dev server, opened on a phone.
+
+## Claude Desktop
+- [ ] With Claude Desktop installed (from claude.ai/download) and opened once, a project's **⋯ → Connect Claude Desktop** shows the name field; **Connect** says Connected and lists `C:\Users\<you>\AppData\Roaming\Claude\claude_desktop_config.json` (or, for the Microsoft Store version, a path under `AppData\Local\Packages\Claude_...`).
+- [ ] Servers already in that file are still there, and `claude_desktop_config.json.tropa-backup` sits next to it.
+- [ ] After quitting Claude Desktop from the tray and reopening it, the `tropa-<project>` tools are listed, and *"Check the <project> room on tropa and catch me up"* reads the room. A message it posts shows in the chat from its name.
+- [ ] Without Node.js installed on Windows, it still connects (the bridge runs in Ubuntu).
+- [ ] **Disconnect** removes the entry; after a restart Claude Desktop no longer lists it.
+- [ ] Without Claude Desktop installed, the dialog says to install it and open it once, and **Check again** works after that.

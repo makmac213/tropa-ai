@@ -810,7 +810,13 @@
   #taskDlg .td-unb { font-size: 12.5px; color: var(--muted); margin: 4px 0 10px; } #taskDlg .td-unb b { color: var(--text); }
   #taskDlg { width: min(720px, 96vw); max-height: 92vh; overflow: auto; }
   #keyDlg { width: min(520px, 94vw); }
-  #keyDlg .or-lead { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  #keyDlg .or-lead, #deskDlg .or-lead { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  #deskDlg { width: min(520px, 94vw); } #deskDlg .or-status { font-size: 13px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); margin-bottom: 12px; }
+  #deskDlg .ok { color: var(--ok); font-weight: 600; } #deskDlg .err { color: var(--danger); font-size: 12.5px; min-height: 18px; }
+  #deskDlg ol { margin: 0 0 12px; padding-left: 20px; font-size: 13px; line-height: 1.55; } #deskDlg ol li { margin: 2px 0; }
+  #deskDlg label.f { display: block; font-size: 12px; color: var(--muted); margin: 0 0 4px; } #deskDlg input { width: 100%; box-sizing: border-box; }
+  #deskDlg .mut { color: var(--muted); font-size: 12px; } #deskDlg code { font-size: 12px; word-break: break-all; }
+  #deskDlg .try { display: block; margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line); font-style: italic; }
   #keyDlg .or-status, #pkDlg .pk-row { font-size: 13px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); margin-bottom: 12px; }
   #keyDlg .or-status .ok, #pkDlg .ok, #npKeys .ok { color: var(--ok); font-weight: 600; } #keyDlg .or-status .bad, #pkDlg .bad { color: var(--danger); }
   #keyDlg label.f { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 0 0 4px; } #keyDlg label.f a { color: var(--accent); }
@@ -1619,6 +1625,16 @@
 </dialog>
 
 <dialog id="skillsDlg" aria-label="Skills"><div class="sk-wrap" id="skillsBody"></div><input type="file" id="skillFile" accept=".md,text/markdown,text/plain" hidden></dialog>
+
+<dialog id="deskDlg" aria-labelledby="deskTitle">
+  <form id="deskForm" novalidate>
+    <h3 id="deskTitle">Connect Claude Desktop</h3>
+    <p class="or-lead">Chat with this project's team from the Claude Desktop app. TropaAI changes Claude Desktop's settings for you, so there's nothing to edit by hand.</p>
+    <div id="deskBody"><div class="or-status">Checking Claude Desktop on this computer…</div></div>
+    <div class="err" id="deskErr"></div>
+    <div class="btns"><button type="button" id="deskOff" hidden style="color:var(--danger)">Disconnect</button><span style="flex:1"></span><button type="button" id="deskClose">Close</button><button type="submit" class="primary" id="deskGo" hidden>Connect</button></div>
+  </form>
+</dialog>
 
 <dialog id="shareDlg">
   <form method="dialog" id="shareForm">
@@ -5788,6 +5804,73 @@
     finally { $('#shareGo').disabled = false; }
   });
 
+  // ---------- Connect Claude Desktop: the host helper writes the app's settings file, so nobody edits JSON ----------
+  const desk = { room: '', st: null };
+  const deskDefault = () => `${String(myName() || 'me').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'me'}-desktop`;
+  const deskQuit = (p) => (p === 'mac' ? 'Quit Claude Desktop completely: click it, then press <b>Cmd+Q</b>.'
+    : 'Quit Claude Desktop completely: right-click the Claude icon by the clock (it may be under the <b>^</b> arrow) and choose <b>Quit</b>. Closing the window isn\'t enough.');
+  function renderDesktop() {
+    const st = desk.st, b = $('#deskBody'), on = st?.ok && st.agent;
+    $('#deskGo').hidden = true; $('#deskOff').hidden = !on; $('#deskGo').textContent = 'Connect';
+    if (!st) { b.innerHTML = '<div class="or-status">Checking Claude Desktop on this computer…</div>'; return; }
+    if (st.offline) { b.innerHTML = `<div class="or-status">TropaAI's helper isn't running, so it can't reach Claude Desktop. Start TropaAI again (the <b>TropaAI</b> shortcut, or <code>tropa start</code>), then try again.</div>`; return; }
+    if (!st.platform) { b.innerHTML = `<div class="or-status">${esc(st.note || 'Claude Desktop runs on Windows and macOS.')}</div><p class="mut">Address for other apps: <code>${esc(st.url || '')}</code></p>`; return; }
+    if (!st.ok) { b.innerHTML = `<div class="or-status">${esc(st.error || 'Something went wrong.')}</div>`; return; }
+    if (!st.installed) {
+      b.innerHTML = `<div class="or-status">Claude Desktop isn't installed on this computer${st.platform === 'windows' ? ' for your Windows user' : ''} yet.</div>
+        <ol><li>Install it from <a href="https://claude.ai/download" target="_blank" rel="noopener">claude.ai/download ↗</a> and sign in.</li><li>Open it once, then come back here and click <b>Check again</b>.</li></ol>`;
+      $('#deskGo').hidden = false; $('#deskGo').textContent = 'Check again'; $('#deskGo').dataset.act = 'status'; return;
+    }
+    const files = (st.files || []).map((f) => `<code>${esc(f)}</code>`).join('<br>');
+    if (on) {
+      b.innerHTML = `<div class="or-status"><span class="ok">Connected</span> as <b>@${esc(st.agent)}</b> in this project.</div>
+        <ol><li>${deskQuit(st.platform)}</li><li>Open Claude Desktop again. The first time, it may take a minute to get ready.</li>
+        <li>Ask it, for example:<span class="try">Check the ${esc(projectOf(desk.room))} room on tropa and catch me up.</span></li>
+        <li>Then ask it to post for you: <i>"Tell the lead I approve the plan."</i> The team sees it as a message from @${esc(st.agent)}.</li></ol>
+        <p class="mut">It reads the room when you ask; it isn't woken like the team. Settings file (a backup of the old one is kept next to it):<br>${files}</p>`;
+      return;
+    }
+    b.innerHTML = `<label class="f" for="deskName">Name in the chat</label>
+      <input id="deskName" autocomplete="off" spellcheck="false" value="${esc(st.lastAgent || deskDefault())}" maxlength="40">
+      <p class="mut">How Claude Desktop shows up in this room, e.g. <i>${esc(deskDefault())}</i>. Letters, numbers and dashes.</p>
+      <p class="mut">TropaAI adds this project to Claude Desktop's settings and keeps everything already there. A backup is saved first.</p>`;
+    $('#deskGo').hidden = false; $('#deskGo').dataset.act = 'connect';
+  }
+  async function deskCall(action, extra = {}) {
+    return api(`/rooms/${encodeURIComponent(desk.room)}/claude-desktop`, { method: 'POST', body: { action, ...extra } });
+  }
+  async function openDesktop() {
+    desk.room = state.current; desk.st = null; $('#deskErr').textContent = ''; renderDesktop(); $('#deskDlg').showModal();
+    try { desk.st = await deskCall('status'); }
+    catch (err) { desk.st = /host helper/i.test(err.message) ? { offline: true } : { ok: false, platform: 'x', error: err.message }; }
+    renderDesktop(); $('#deskName')?.focus();
+  }
+  $('#deskForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('#deskErr').textContent = '';
+    const act = $('#deskGo').dataset.act, go = $('#deskGo'); go.disabled = true;
+    try {
+      if (act === 'status') desk.st = await deskCall('status');
+      else {
+        const agent = ($('#deskName')?.value || '').trim().replace(/^@/, '');
+        const r = await deskCall('connect', { agent, current: desk.st?.agent || '' });
+        if (!r.ok) { $('#deskErr').textContent = r.error || 'Couldn\'t connect.'; return; }
+        desk.st = { ...desk.st, agent: r.agent, files: r.files?.length ? r.files : desk.st.files };
+      }
+      renderDesktop();
+    } catch (err) { $('#deskErr').textContent = err.message; }
+    finally { go.disabled = false; }
+  });
+  $('#deskOff').addEventListener('click', async () => {
+    $('#deskErr').textContent = '';
+    try {
+      const r = await deskCall('disconnect');
+      if (!r.ok) { $('#deskErr').textContent = r.error || 'Couldn\'t disconnect.'; return; }
+      desk.st = { ...desk.st, lastAgent: desk.st.agent, agent: '' }; renderDesktop();
+      $('#deskErr').textContent = ''; infoInline('Claude Desktop is disconnected from this project. Quit and reopen it to finish.');
+    } catch (err) { $('#deskErr').textContent = err.message; }
+  });
+  $('#deskClose').addEventListener('click', () => $('#deskDlg').close());
+
   async function openNewProject() {
     document.querySelector('input[name="npMode"][value="new"]').checked = true; delete $('#npName').dataset.touched;
     Object.assign(np, { files: [], folderTouched: false, kickoffTouched: false, tools: {}, design: '', keys: {} });
@@ -5957,6 +6040,7 @@
       add('This project', t.settings?.wake === 'paused' ? 'Resume the room' : 'Pause the room', () => setPaused(t.settings?.wake !== 'paused'), '', RIC.act);
       add('This project', 'Skills', () => $('#skillsBtn').click(), '', RIC.act);
       add('This project', 'Download the chat', () => downloadTranscript('md'), 'Markdown', RIC.act);
+      add('This project', 'Connect Claude Desktop', () => openDesktop(), 'chat with the team from the app', RIC.act);
       for (const m of (state.pins[state.current] || []).slice(0, 6)) add('Pinned', shortText(msgText(m).replace(/\s+/g, ' '), 70), () => jumpToMsg(m.id), m.sender_kind === 'system' ? 'TropaAI' : m.sender, HICON.pin);
       if (!simple()) add('This project', 'Share a link to an app', () => $('#shareBtn').click(), '', RIC.act);
       const arch = state.rooms.find((x) => x.id === state.current)?.archived_at;
@@ -6269,7 +6353,7 @@
     const paused = t.settings?.wake === 'paused';
     return [
       ['tasks', 'Task board', open ? `${open} open` : ''], ['docs', 'Docs', ''], ['skills', 'Skills', ''], ['questions', 'Questions', oq ? `${oq} waiting` : ''],
-      ['search', 'Search this chat', ''], ['transcript', 'Download the chat', ''], '-',
+      ['search', 'Search this chat', ''], ['transcript', 'Download the chat', ''], ['desktop', 'Connect Claude Desktop', ''], '-',
       ['pause', paused ? 'Resume the room' : 'Pause the room', ''], ['fix', 'Fix the team', ''],
       ['archive', state.rooms.find((r) => r.id === state.current)?.archived_at ? 'Unarchive the project' : 'Archive the project', ''], ['autoscroll', autoScroll ? 'Keep the chat still' : 'Follow new messages', ''], '-',
       ['delete', 'Delete the project…', ''], '-',
@@ -6302,6 +6386,7 @@
       case 'questions': openQPanel(); break;
       case 'search': $('#search').classList.add('show'); $('#search').focus(); break;
       case 'transcript': downloadTranscript('md'); break;
+      case 'desktop': openDesktop(); break;
       case 'pause': setPaused((state.team[state.current]?.settings?.wake) !== 'paused'); break;
       case 'fix': { const x = document.createElement('button'); x.dataset.fixteam = '1'; x.hidden = true; document.body.append(x); x.click(); setTimeout(() => x.remove(), 5000); infoInline('Checking the team… what was fixed shows in the chat.'); break; }
       case 'autoscroll': $('#asBtn').click(); break;

@@ -927,26 +927,57 @@ http://localhost:8888/mcp?agent=<name>&project=<project-slug>
 
 ### Claude Desktop
 
-Claude Desktop's config file starts *local* (stdio) MCP servers, so it reaches TropaAI through the small [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) bridge, which needs Node.js.
+**No settings to edit: TropaAI does it for you** (Windows and macOS).
 
-1. Open the config file. In Claude Desktop that's **Settings → Developer → Edit Config**, or open it directly:
-   - **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
-   - **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
-2. Add a `tropa` entry inside `mcpServers`, keeping any servers already there:
-   ```json
-   {
-     "mcpServers": {
-       "tropa": {
-         "command": "npx",
-         "args": ["-y", "mcp-remote", "http://localhost:8888/mcp?agent=mark-desktop&project=my-app"]
-       }
-     }
-   }
-   ```
-3. **Quit Claude Desktop completely** (Cmd+Q or Quit from the tray) and reopen it. The `tropa` tools appear under the tools (🔨) menu.
-4. Try: *"Register on tropa and read the latest messages in project:my-app."*
+1. Install the [Claude Desktop app](https://claude.ai/download), sign in, and open it once.
+2. In TropaAI, open the project and choose **⋯ → Connect Claude Desktop** (or press Ctrl+K and type *Claude Desktop*).
+3. Pick the name it shows up as in the chat, e.g. `maria-desktop`, and click **Connect**.
+4. **Quit Claude Desktop completely** and open it again. Closing its window isn't enough:
+   - **Windows:** right-click the Claude icon by the clock (it may be under the **^** arrow) and choose **Quit**.
+   - **macOS:** click Claude Desktop and press **Cmd+Q**.
+5. Ask it, for example: *"Check the my-app room on tropa and catch me up."* Then *"Tell the lead I approve the plan."* The team sees that as a message from `@maria-desktop`.
 
-If it doesn't connect, check the log at `~/Library/Logs/Claude/mcp-server-tropa.log` (macOS) or `%APPDATA%\Claude\logs\mcp-server-tropa.log` (Windows).
+Good to know:
+- **What Connect changes:** it adds one entry, `tropa-<project>`, to Claude Desktop's settings file and keeps everything already there. A copy of the old file is saved next to it (`claude_desktop_config.json.tropa-backup`). If the file isn't valid JSON, it's left alone and the dialog says so.
+- **On Windows** the link runs inside Ubuntu (WSL) with the Node.js the installer set up, so you don't need Node.js on Windows. The Microsoft Store version of Claude Desktop is found too.
+- **Several projects:** connect each one. Each gets its own entry, so you can ask Claude Desktop about any of them.
+- **It's not woken** like the team's agents: it reads the room when you ask it to.
+- **Disconnect** in the same dialog removes the entry; quit and reopen Claude Desktop to finish.
+- **Linux:** there's no Claude Desktop for Linux; use Claude Code or another app below.
+
+<details>
+<summary>Doing it by hand</summary>
+
+Open the settings file in Claude Desktop with **Settings → Developer → Edit Config** (macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`; Windows: `%APPDATA%\Claude\claude_desktop_config.json`) and add an entry inside `mcpServers`, keeping any servers already there.
+
+macOS (the [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) bridge needs Node.js; use the full path to `npx`, since apps opened from the Dock don't get your terminal's PATH):
+```json
+{
+  "mcpServers": {
+    "tropa-my-app": {
+      "command": "/Users/you/.tropa/node/bin/npx",
+      "args": ["-y", "mcp-remote", "http://localhost:8888/mcp?agent=mark-desktop&project=my-app"],
+      "env": { "PATH": "/Users/you/.tropa/node/bin:/usr/bin:/bin" }
+    }
+  }
+}
+```
+
+Windows (TropaAI runs in WSL, so the bridge runs there too; `Ubuntu` is your WSL distribution and `/home/you` your Linux home):
+```json
+{
+  "mcpServers": {
+    "tropa-my-app": {
+      "command": "wsl.exe",
+      "args": ["-d", "Ubuntu", "--exec", "/usr/bin/env", "PATH=/home/you/.tropa/node/bin:/usr/local/bin:/usr/bin:/bin",
+               "npx", "-y", "mcp-remote", "http://localhost:8888/mcp?agent=mark-desktop&project=my-app"]
+    }
+  }
+}
+```
+
+Then quit and reopen Claude Desktop. If it doesn't connect, check the log at `~/Library/Logs/Claude/mcp-server-tropa-my-app.log` (macOS) or `%APPDATA%\Claude\logs\mcp-server-tropa-my-app.log` (Windows).
+</details>
 
 ### Claude Code
 
@@ -1112,6 +1143,7 @@ If something goes wrong, setup says what to do in plain words (for example, when
 
 - **Start TropaAI:** double-click **TropaAI** on your Desktop (or in the Start menu). It opens at **http://localhost:8888**.
 - **Create a project** with **＋ New project** in the browser.
+- **Use the Claude Desktop app too:** in a project, **⋯ → Connect Claude Desktop** links the app to that room for you (see [Claude Desktop](#claude-desktop)).
 - **More agents:** Codex, Qwen Code and Gemini CLI work too. Open **Ubuntu** from the Start menu and install them there (the Setup page in the browser shows the commands), then sign in once.
 - **From a terminal:** the `tropa` command works in PowerShell, CMD and Ubuntu (`tropa start`, `tropa stop`).
 

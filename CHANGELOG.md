@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Connect Claude Desktop without editing its settings.** In a project, **⋯ → Connect Claude Desktop** (or Ctrl+K) links the Claude Desktop app to that room: pick the name it shows up as, click Connect, then quit and reopen the app. TropaAI finds the app's settings file on Windows (including the Microsoft Store version) and macOS, adds one entry for the room, keeps everything else and saves a backup first. On Windows the link runs inside Ubuntu with the Node.js the installer set up, so Node.js isn't needed on Windows (the old by-hand steps needed it). **Disconnect** removes it again. The README's by-hand steps are updated for Windows too.
+- **Fixed: numbered lists kept starting at 1.** A message starting with "2. ..." now shows 2.
 - **A new logo:** the blue robot "T" with the glowing sun. It's in the README (with a light-lettered version for dark mode), the app's rail and header, the browser tab, the phone home-screen icon and the Windows shortcut icon.
 - **Long agent names stay on one line** in the team list and end in "…" when they don't fit (the full name is in the tooltip); the lead tag stays visible. The row's edit and remove buttons no longer take room until you hover it.
 - **A slimmer team list.** The team column shows each agent's face (with its status dot) and name only. What it's doing, its CLI and model, and today's tokens and cost are in its dialog (click its name), and in a tooltip when you hover it.
