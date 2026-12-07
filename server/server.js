@@ -2642,6 +2642,42 @@ api.post('/host/picked/:id', wrap((req) => {
   j.resolve({ ok: !!b.ok, cancelled: !!b.cancelled, path: typeof b.path === 'string' ? b.path.slice(0, 500) : '', error: String(b.error || '').slice(0, 400) });
   return { ok: true };
 }));
+// Connect Claude Desktop to a room: the host helper finds the app's settings file and adds (or removes) this room's entry,
+// so nobody edits JSON by hand. { action: 'status' | 'connect' | 'disconnect', agent }.
+const desktopJobs = new Map();   // id -> { resolve, timer }
+api.post('/rooms/:id/claude-desktop', wrap(async (req) => {
+  const roomId = roomOf(req), project = String(roomId).replace(/^project:/, '');
+  if (!roomId.startsWith('project:')) throw new UserError('Claude Desktop connects to a project room');
+  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  const action = ['connect', 'disconnect'].includes(req.body?.action) ? req.body.action : 'status';
+  const agent = String(req.body?.agent || '').trim().replace(/^@/, '');
+  if (action === 'connect') {
+    if (!/^[A-Za-z0-9._-]{1,40}$/.test(agent)) throw new UserError('Pick a name of letters, numbers, dots, dashes or underscores (up to 40), e.g. maria-desktop.');
+    const current = String(req.body?.current || '').toLowerCase();   // the name it's connected as already: keeping it is fine
+    if (q.getAgent.get(agent) && agent.toLowerCase() !== current) throw new UserError(`@${agent} is already taken by another agent; pick another name, e.g. ${agent}-desktop`);
+  }
+  const id = crypto.randomUUID();
+  const result = await new Promise((resolve) => {
+    const timer = setTimeout(() => { desktopJobs.delete(id); resolve({ ok: false, error: "the host helper didn't answer in time; try again" }); }, 45000);
+    desktopJobs.set(id, { resolve, timer });
+    host.queue.push({ type: 'claude_desktop', id, action, project, agent });
+    for (const f of [...host.waiters]) f();
+  });
+  if (result.ok && action === 'connect') watcherSay(roomId, `Claude Desktop is connected to this room as @${result.agent}. It joins when you next open Claude Desktop and ask it to check the room; it isn't woken like the team's agents.`);
+  if (result.ok && action === 'disconnect' && result.removed) watcherSay(roomId, 'Claude Desktop is disconnected from this room (from its next restart).');
+  return result;
+}));
+api.post('/host/desktop/:id', wrap((req) => {
+  const j = desktopJobs.get(req.params.id);
+  if (!j) throw new UserError('unknown request (it may have timed out)');
+  desktopJobs.delete(req.params.id); clearTimeout(j.timer);
+  const b = req.body || {}, str = (v, n) => String(v ?? '').slice(0, n);
+  const list = (v) => (Array.isArray(v) ? v.slice(0, 5).map((x) => str(x, 400)) : []);
+  j.resolve({ ok: !!b.ok, error: str(b.error, 600), note: str(b.note, 300), platform: ['windows', 'mac'].includes(b.platform) ? b.platform : '',
+    installed: !!b.installed, agent: str(b.agent, 40), removed: !!b.removed, files: list(b.files), url: str(b.url, 400),
+    connected: Array.isArray(b.connected) ? b.connected.slice(0, 50).map((c) => ({ project: str(c?.project, 80), agent: str(c?.agent, 40) })) : [] });
+  return { ok: true };
+}));
 api.post('/host/secret/:id', wrap((req) => {
   const j = secretJobs.get(req.params.id);
   if (!j) throw new UserError('unknown request (it may have timed out)');

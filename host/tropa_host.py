@@ -1522,6 +1522,30 @@ class Host:
                 subprocess.run(["tmux", "kill-session", "-t", f"={n}"], capture_output=True)
                 log(f"[{slug}] {job.get('reason') or 'project deleted in the chat'}: stopped tmux session {n}")
 
+    # ---------- claude_desktop: connect the Claude Desktop app to a room (writes its config for you) ----------
+    def desktop_job(self, job):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import desktop_link
+        act, proj = job.get("action"), slugify(job.get("project") or "")
+        try:
+            if act == "connect":
+                res = desktop_link.connect(self.server, proj, job.get("agent"))
+                log(f"[{proj}] Claude Desktop connected as {res['agent']} ({', '.join(res['files'])})")
+            elif act == "disconnect":
+                res = desktop_link.disconnect(proj)
+                log(f"[{proj}] Claude Desktop disconnected" + ("" if res["removed"] else " (it wasn't connected)"))
+            else:
+                res = desktop_link.status(proj)
+        except ValueError as e:
+            res = {"ok": False, "error": str(e)}
+        except Exception as e:
+            res = {"ok": False, "error": f"couldn't change Claude Desktop's settings: {e}"}
+        res["url"] = desktop_link.mcp_url(self.server, proj, job.get("agent") or "your-name")
+        try:
+            self.http(f"/host/desktop/{job['id']}", res)
+        except Exception as e:
+            log(f"could not report the Claude Desktop result: {e}")
+
     # ---------- loop ----------
     def loop(self):
         log(f"tropa host helper {VERSION} → {self.server}; projects in {self.projects_dir}")
@@ -1577,6 +1601,8 @@ class Host:
                     self.shares.stop(job["share_id"]); continue
                 if job.get("type") == "stop_project":
                     self.stop_project(job); continue
+                if job.get("type") == "claude_desktop":   # asks Windows for its folders: don't hold up other jobs
+                    threading.Thread(target=self.desktop_job, args=(job,), daemon=True).start(); continue
                 if job.get("type") == "remove_agent":
                     try:
                         self.remove_agent(job)
