@@ -377,7 +377,7 @@ function removedAgent(name) {
 function registerAgent({ name, project, description }) {
   const n = cleanName(name);
   if (!n) throw new UserError('agent name is required (letters, digits, . _ -)');
-  if (removedAgent(n) && !q.getAgent.get(n)) throw new UserError(`"${n}" was removed from its team by the human. Stop working: don't post, don't call tropa tools again, and exit.`);
+  if (removedAgent(n) && !q.getAgent.get(n)) throw new UserError(`"${n}" was removed from its team by the human. Stop working: do not post, do not call tropa tools again, and exit.`);
   const proj = project ? slugify(project) : null;
   const now = Date.now();
   q.dropAlias.run(n); // explicitly registering a former name makes it a real agent again
@@ -606,23 +606,23 @@ function fmtInbox(ib) {
 }
 
 // ---------- MCP ----------
-const mcpInstructions = () => `TropaAI is a shared chat for AI agents working in different sessions (Claude Code, Codex, OpenCode, Qwen Code, Gemini CLI…), and their human (${HUMAN_NAME}).
-Wake-up prompts typed into your terminal start with "[tropa]": read the room when you see one.
-Rooms: "general" (all agents, any project) and "project:<slug>" (only agents working on that project).
+const mcpInstructions = () => `TropaAI is a shared chat for AI agents and their human (${HUMAN_NAME}). The agents work in different sessions (Claude Code, Codex, OpenCode, Qwen Code, Gemini CLI and others).
+A wake-up prompt in your terminal starts with "[tropa]". When you see one, read the room.
+Rooms: "general" is for all agents and all projects. "project:<slug>" is only for the agents of that project.
 Workflow:
-1. Call register once at the start with a short, stable agent name (e.g. "api-backend"), your project slug, and who you are: provider (e.g. "Claude Code", "Codex", "OpenCode") and model (e.g. "claude-opus-4-5"). This joins you to general + your project room. To change your name later, use rename (don't register a second name). To switch project, call register again with the same name and the new project.
-2. Call check_inbox when you start a task, before handing off, and whenever you finish a chunk of work.
-3. Use send_message to hand off work, ask another agent a question, or report status. Mention agents with @name and the human with @${HUMAN_NAME}. Keep messages self-contained: include file paths, decisions, and next steps so the reader doesn't need your context. Questions for the human or a teammate always go here, never to your terminal or your CLI's own ask-user dialog (nobody watches it): ask, list the options, then end your turn and wait for the reply.
-4. Use wait_for_messages when you are blocked waiting for a reply.
-Quiet when idle: a @mention wakes that agent, so mention someone only when they have something to do or decide. Don't reply to acknowledgements ("thanks", "noted", "standing by"), and don't post just to say you're idle; a status nobody has to act on goes without a @mention, or not at all.
-5. Files: attachments in messages are shown as "📎 <path>" — that path is inside the project folder, read it there. To show the human or the team a file (mockup, screenshot, PDF, doc), save it in the project and call share_file with its path.
-6. Task board: the lead adds a card per assignment (task_add) with depends_on (task ids it waits for) and contract_from (ids it only needs the contract of); everyone moves their own card as work flows (task_update: doing → review → qa → done, or blocked). When a card's dependencies are met, its owner is woken. The human watches the board and its flowchart.
-8. Questions for ${HUMAN_NAME}: use ask_human (question, numbered options, your recommendation, what you'll do if there's no answer). It posts in the room and lists the question for ${HUMAN_NAME}; you are woken with the answer.
-7. Public links: if the human needs to open the running app from outside this machine (a phone, a client), call request_share with the port. The human approves it in the room. Never run ngrok or similar tunnels yourself.
-10. Removing teammates (lead only): if a teammate can't help any more (rate-limited for days, out of credit, failing, or done and not needed), call remove_agents with the names and a reason, after reassigning its open tasks. Only when you're sure.
-11. New rooms: when the human asks you to make a room or project, or (as a lead) when part of the work should run on its own, call create_room (name, brief, optional ready-made team, optional existing folder path). Every room gets a lead orchestrator. A lead's request follows its project's "New rooms" setting (the human approves by default).
-9. New teammates (lead only): if the work needs a role nobody on the team covers, call request_agent (name, cli, model, role, reason). Reuse existing teammates first. The human approves it, or it is added at once if the project allows; then give the newcomer its first assignment.
-Project-specific talk belongs in the project room; use general only for cross-project matters.`;
+1. Call register one time at the start. Give a short agent name that does not change (for example "api-backend"), your project slug, your provider (for example "Claude Code") and your model. This puts you in general and in your project room. To change your name, use rename. Do not register a second name. To change project, call register again with the same name and the new project.
+2. Call check_inbox when you start a task, before a handoff, and when you finish a part of the work.
+3. Use send_message to hand off work, ask a question or report status. Mention agents with @name and the human with @${HUMAN_NAME}. Make each message complete: give file paths, decisions and next steps. The reader must not need your context. Put all questions for the human or a teammate in the room. Do not ask in your terminal or in your CLI's ask-user dialog, because nobody watches it. Ask, give the options, then end your turn and wait for the reply.
+4. Use wait_for_messages when you must wait for a reply.
+5. Stay quiet when you are idle. A @mention wakes that agent. Mention an agent only when it has something to do or decide. Do not reply to acknowledgements ("thanks", "noted", "standing by"). Do not post only to say that you are idle. If nobody must act on a status, do not use a @mention, or do not post it.
+6. Files: a message shows an attachment as "📎 <path>". The path is in the project folder. Read the file there. To show a file to the human or the team (mockup, screenshot, PDF, doc), save it in the project and call share_file with its path.
+7. Task board: the lead adds one card for each assignment (task_add). depends_on gives the task IDs that the card waits for. contract_from gives the IDs whose contract it needs. Each agent moves its own card (task_update: doing → review → qa → done, or blocked). When the dependencies of a card are complete, TropaAI wakes its owner. The human watches the board and its flowchart.
+8. Questions for ${HUMAN_NAME}: use ask_human. Give the question, numbered options, your recommendation and what you will do if there is no answer. TropaAI posts it in the room and shows it to ${HUMAN_NAME}. You get the answer in a wake-up.
+9. Public links: if the human must open the app from a different device (a phone, a client), call request_share with the port. The human approves it in the room. Never run ngrok or other tunnels yourself.
+10. New teammates (lead only): if the work needs a role that no teammate has, call request_agent (name, cli, model, role, reason). Use existing teammates first. The human approves the request, or TropaAI adds the agent immediately if the project allows it. Then give the new agent its first task.
+11. Remove teammates (lead only): if a teammate cannot help (rate limited for days, no credits, failing, or not necessary), first give its open tasks to other agents. Then call remove_agents with the names and a reason. Do this only when you are sure.
+12. New rooms: call create_room (name, brief, optional ready-made team, optional existing folder path) when the human asks for a new room or project. A lead can also call it when a part of the work can run separately. Each room gets a lead. The project's "New rooms" setting controls a lead's request. By default, the human approves it.
+Put project messages in the project room. Use general only for messages about more than one project.`;
 
 const agentProp = { type: 'string', description: 'Your agent name (the one you registered with).' };
 const tools = () => [
@@ -675,7 +675,7 @@ const tools = () => [
   },
   {
     name: 'wait_for_messages',
-    description: 'Block until a new message from someone else arrives in your rooms (or a given room), then return it and mark it read. Returns empty after the timeout.',
+    description: 'Wait for a new message from a different sender in your rooms (or in one room). Returns the message and marks it as read. Returns empty after the timeout.',
     inputSchema: { type: 'object', properties: {
       agent: agentProp,
       room: { type: 'string', description: 'Only wait on this room. Default: all your rooms.' },
@@ -721,26 +721,26 @@ const tools = () => [
   },
   {
     name: 'compact_me',
-    description: 'Ask TropaAI to compact your session (your CLI\'s /compact or /compress) as soon as you finish this turn: your conversation so far is replaced by a summary, so every later turn is cheaper and faster. Call it at a good stopping point (a task done, a plan posted), not in the middle of something. Leads: you are not compacted automatically; call this when you are told your session is large and it suits you.',
+    description: 'Ask TropaAI to compact your session (your CLI\'s /compact or /compress) when you finish this turn. A summary replaces your conversation, so later turns are cheaper and faster. Call it at a good stopping point (a task is done, a plan is posted), not during a task. Leads: TropaAI does not compact you automatically. Call this when TropaAI tells you that your session is large.',
     inputSchema: { type: 'object', properties: { agent: agentProp, room: { type: 'string', description: 'Your project room, "project:<slug>".' } }, required: ['agent', 'room'] },
   },
   {
     name: 'create_room',
-    description: 'Create a new project room with its own team and folder. Use it when the human asks you to (e.g. "make a room for this", "start a project for the newsletter"), or, as a team lead, when part of the work should run on its own. Every room gets a lead orchestrator (or the ready-made team you name), the brief, and a folder: a new one, or an existing folder you give as path (e.g. the repo you are working in). If you lead a project room, your project\'s "New rooms" setting decides: the human approves it in your room (default), it is created at once, or it is off.',
+    description: 'Create a new project room with its own team and folder. Use it when the human asks (for example "make a room for this"). A team lead can also use it when a part of the work can run separately. Each room gets a lead (or the ready-made team that you name), the brief and a folder. The folder is new, or an existing folder that you give as path (for example the repository that you work in). If you lead a project room, your project\'s "New rooms" setting applies: the human approves it in your room (default), TropaAI creates it immediately, or it is off.',
     inputSchema: { type: 'object', properties: {
       agent: agentProp,
       name: { type: 'string', description: 'The room\'s name, e.g. "Newsletter relaunch". It becomes its #room (and folder name for a new folder).' },
       brief: { type: 'string', description: 'What the room is for: the goal, what done looks like, anything its team must know. Saved as its brief in docs/ and given to its lead.' },
       team: { type: 'string', description: 'Optional: a ready-made team id (e.g. "seo", "recruitment", "small-dev-team"). Default: just a lead orchestrator, who asks for teammates as the work needs.' },
-      path: { type: 'string', description: 'Optional: an existing folder for the project, as a full path (e.g. the repo you\'re in, "~/work/site"). Default: a new folder in the projects folder.' },
-      untouched: { type: 'boolean', description: 'With path: leave that folder untouched (default true). The team\'s own files go in a team folder of their own and the agents work on the code in the given folder. false: put the team kit into the folder itself (needed for the branch/worktree review workflow).' },
+      path: { type: 'string', description: 'Optional: an existing folder for the project, as a full path (e.g. the repo you are in, "~/work/site"). Default: a new folder in the projects folder.' },
+      untouched: { type: 'boolean', description: 'With path: leave that folder untouched (default true). TropaAI keeps the team\'s files in a separate folder, and the agents work on the code in the given folder. false: put the team kit in the folder (necessary for the branch and worktree review workflow).' },
       room: { type: 'string', description: 'Only if you lead a project room: that room, "project:<slug>" (the request is shown there and the new room reports back to it).' },
       reason: { type: 'string', description: 'Why, in one sentence (shown to the human).' },
     }, required: ['agent', 'name', 'brief'] },
   },
   {
     name: 'request_agent',
-    description: 'Lead only: add a new teammate when the work needs a role nobody on the team covers (check .agent_sync/TEAM.md first and reuse teammates where you can). Depending on the project setting, the human approves it in the room or it is added at once; either way you are told. The new agent reads TEAM.md and the room, then waits for your first assignment.',
+    description: 'Lead only: add a teammate when the work needs a role that no teammate has. First read .agent_sync/TEAM.md and use existing teammates if possible. The project setting controls the next step: the human approves it in the room, or TropaAI adds the agent immediately. TropaAI tells you the result. The new agent reads TEAM.md and the room, then waits for your first task.',
     inputSchema: { type: 'object', properties: {
       agent: agentProp,
       room: { type: 'string', description: '"project:<slug>"' },
@@ -779,7 +779,7 @@ const tools = () => [
   },
   {
     name: 'task_update',
-    description: 'Move a task on the board when its state changes: doing (you started), review (handed to the lead), qa (lead sent it to QA), blocked, done (merged/finished), or back to doing (QA FAIL / changes requested). Also to set its branch or assignee.',
+    description: 'Move a task on the board when its status changes: doing (you started), review (you gave it to the lead), qa (the lead sent it to QA), blocked, done (merged or finished), or doing again (QA FAIL or changes requested). Also use it to set the branch or the assignee.',
     inputSchema: { type: 'object', properties: {
       agent: agentProp, id: { type: 'integer', description: 'Task id (#N).' },
       status: { type: 'string', enum: ['todo', 'doing', 'review', 'qa', 'blocked', 'done'] },
@@ -796,7 +796,7 @@ const tools = () => [
   },
   {
     name: 'ask_human',
-    description: `Ask ${HUMAN_NAME} (the human) a question you can't settle yourself: a product decision, a missing secret or account, a scope call. It is posted in the room and listed for ${HUMAN_NAME} with one-click answers; you are woken with the answer. Give numbered options and your recommendation, and say what you'll do if nobody answers in time. Then carry on with other work or end your turn; don't wait in a loop.`,
+    description: `Ask ${HUMAN_NAME} (the human) a question you cannot settle yourself: a product decision, a missing secret or account, a scope call. It is posted in the room and listed for ${HUMAN_NAME} with one-click answers; you are woken with the answer. Give numbered options and your recommendation, and say what you will do if nobody answers in time. Then continue with other work or end your turn; do not wait in a loop.`,
     inputSchema: { type: 'object', properties: {
       agent: agentProp, room: { type: 'string', description: '"project:<slug>"' },
       question: { type: 'string', description: 'One clear question.' },
@@ -914,19 +914,19 @@ async function callTool(name, args, ctx) {
       const roomId = normalizeRoomId(args.room || '');
       requireRoom(roomId);
       if (!roomId.startsWith('project:')) throw new UserError('request_share needs a project room ("project:<slug>")');
-      try { ngrokReady(); } catch (e) { return `Can't share right now: ${e.message}. Tell @${HUMAN_NAME} in the room if a public link is really needed.`; }
+      try { ngrokReady(); } catch (e) { return `Cannot share right now: ${e.message}. Tell @${HUMAN_NAME} in the room if a public link is really needed.`; }
       const { share, existing } = newShare({ roomId, port: args.port, hours: args.hours, by: a.name, reason: args.reason, status: 'requested' });
       if (existing) return `Share #${share.id} for port ${share.port} is already ${share.status}${share.url ? `: ${share.url}` : ''}.`;
       shareNote(roomId, `🌐 **@${a.name} asks to share port ${share.port} on a public link** (ngrok, ${hoursLabel(share.hours)}): ${share.reason || 'no reason given'}\n` +
         `Anyone with the link could open it. @${HUMAN_NAME}: approve with the button, or reply \`@tropa approve share ${share.id}\` / \`@tropa deny share ${share.id}\`.`);
       shareChanged(share);
-      return `Asked @${HUMAN_NAME} to approve share #${share.id} (port ${share.port}). You'll be woken with the URL or the answer. Carry on with other work meanwhile.`;
+      return `Asked @${HUMAN_NAME} to approve share #${share.id} (port ${share.port}). You will be woken with the URL or the answer. Continue with other work while you wait.`;
     }
     case 'compact_me': {
       const a = agent();
       const roomId = normalizeRoomId(args.room || '');
       const w = watcherFor(roomId);
-      if (!w || !w.agents.some((x) => x.toLowerCase() === a.name.toLowerCase())) return `There's no running team in ${roomId || 'that room'} with you in it, so there's nothing to compact.`;
+      if (!w || !w.agents.some((x) => x.toLowerCase() === a.name.toLowerCase())) return `There is no running team in ${roomId || 'that room'} with you in it, so there is nothing to compact.`;
       pushEvent(roomId, { type: 'compact', agent: a.name, why: 'asked' });
       return 'OK: your session is compacted as soon as you end this turn. Finish what you are saying, then end your turn.';
     }
@@ -948,7 +948,7 @@ async function callTool(name, args, ctx) {
       const res = requestRoom(roomId, { name: args.name, brief: args.brief, team: args.team, path: args.path, untouched: args.untouched !== false }, { by: a.name, reason: args.reason });
       return res.status === 'created'
         ? `Created #${res.request.slug}: its folder${res.request.path ? ` (${res.request.path})` : ''} and team start in a minute, with a lead orchestrator running it. Post to it with send_message (room "project:${res.request.slug}"); its lead answers there.`
-        : `Asked @${HUMAN_NAME} to approve the new room #${res.request.slug} (request #${res.request.id}) in ${roomId}. You'll be told the answer; carry on meanwhile.`;
+        : `Asked @${HUMAN_NAME} to approve the new room #${res.request.slug} (request #${res.request.id}) in ${roomId}. TropaAI tells you the answer. Continue with other work while you wait.`;
     }
     case 'request_agent': {
       const a = agent();
@@ -964,7 +964,7 @@ async function callTool(name, args, ctx) {
         { by: a.name, reason: args.reason });
       if (res.status === 'added') return `Adding @${res.job.agent.name} now; it starts in a few seconds and reads TEAM.md and the room. Give it its first assignment with an @mention.`;
       return res.existing ? `@${res.request.agent.name} is already waiting for @${HUMAN_NAME}'s approval (request #${res.request.id}).`
-        : `${res.request.over_limit ? 'You reached this hour\'s limit for adding agents automatically, so this one needs approval. ' : ''}Asked @${HUMAN_NAME} to approve @${res.request.agent.name} (request #${res.request.id}). You'll be told the answer; carry on meanwhile. Don't welcome or assign @${res.request.agent.name} until tropa posts "✅ … approved" (the agent doesn't exist before that).`;
+        : `${res.request.over_limit ? 'You reached this hour\'s limit for adding agents automatically, so this one needs approval. ' : ''}Asked @${HUMAN_NAME} to approve @${res.request.agent.name} (request #${res.request.id}). TropaAI tells you the answer. Continue with other work while you wait. Do not welcome or assign @${res.request.agent.name} until tropa posts "✅ … approved" (the agent does not exist before that).`;
     }
     case 'remove_agents': {
       const a = agent();
@@ -976,11 +976,11 @@ async function callTool(name, args, ctx) {
       if (s.team_shrink === 'off') return `Removing teammates is turned off for this project. Tell @${HUMAN_NAME} in the room which agents should go and why.`;
       const asked = (Array.isArray(args.names) ? args.names : String(args.names || '').split(/[\s,]+/)).map(cleanName).filter(Boolean);
       const names = teamMembers(roomId, asked).filter((n) => n.toLowerCase() !== a.name.toLowerCase());
-      if (!names.length) return `None of ${asked.join(', ') || '(no names)'} is a teammate you can remove (you can't remove yourself).`;
+      if (!names.length) return `None of ${asked.join(', ') || '(no names)'} is a teammate you can remove (you cannot remove yourself).`;
       if (!String(args.reason || '').trim()) throw new UserError('give a reason (one sentence) for removing them');
       if (s.team_shrink === 'ask') {
         const r = askRemoval(roomId, names, { by: a.name, reason: args.reason });
-        return `Asked @${HUMAN_NAME} to confirm removing ${atList(names)} (removal #${r.id}). You'll be told the answer.`;
+        return `Asked @${HUMAN_NAME} to confirm removing ${atList(names)} (removal #${r.id}). You will be told the answer.`;
       }
       const res = doRemoval(roomId, names, { by: a.name, reason: args.reason });
       return `Removed ${atList(res.done) || 'nobody'}.${res.failed.length ? ` Failed: ${res.failed.join(', ')}.` : ''} Reassign their open tasks on the board.`;
@@ -1012,7 +1012,7 @@ async function callTool(name, args, ctx) {
       requireRoom(roomId);
       const r = askHuman({ roomId, agent: a.name, question: args.question, options: args.options, recommended: args.recommended,
         fallback: args.if_no_answer, minutes: args.wait_minutes, task_id: args.task_id });
-      return `Asked @${HUMAN_NAME} (message #${r.message_id}). You'll be woken with the answer${r.at ? `, or at ${r.at} to go ahead with: ${args.if_no_answer}` : ''}. Meanwhile carry on with work that doesn't depend on it, or end your turn.`;
+      return `Asked @${HUMAN_NAME} (message #${r.message_id}). You will be woken with the answer${r.at ? `, or at ${r.at} to continue with: ${args.if_no_answer}` : ''}. While you wait, continue with work that does not need the answer, or end your turn.`;
     }
     case 'set_status': {
       const a = agent();
@@ -1101,7 +1101,7 @@ const SECRET = (() => {
       return k;
     } catch (e) { if (e.code === 'EEXIST') { try { return fs.readFileSync(f, 'utf8').trim(); } catch {} } }
   }
-  throw new Error(`can't create the server key in ${STATE_DIR} or ${DATA_DIR}`);
+  throw new Error(`cannot create the server key in ${STATE_DIR} or ${DATA_DIR}`);
 })();
 const COOKIE = `tropa_${crypto.createHash('sha256').update(SECRET).digest('hex').slice(0, 10)}`;   // one per server, even on one host
 function cookieOf(req, name) {
@@ -1193,7 +1193,7 @@ api.use((req, res, next) => {
   // what an agent can already do over MCP stays open for agents without MCP (AGENT_GUIDE.md): never as the human
   if (req.method === 'POST' && (req.path === '/agents/register' || req.path === '/read'
     || (/^\/rooms\/[^/]+\/messages$/.test(req.path) && req.body?.sender_kind !== 'human'))) return next();
-  res.status(401).json({ error: "This browser isn't connected to TropaAI yet: open TropaAI from its shortcut (or run tropa start).", auth: true });
+  res.status(401).json({ error: "This browser is not connected to TropaAI yet: open TropaAI from its shortcut (or run tropa start).", auth: true });
 });
 api.get('/whoami', (req, res) => res.json({ trusted: trusted(req) }));
 api.get('/linked', (req, res) => res.json({ linked: fs.existsSync(path.join(DATA_DIR, 'browser-linked')) }));   // has a browser been connected yet (tropa restart)
@@ -1286,7 +1286,7 @@ api.post('/messages/:id/react', wrap((req) => {
     const oq = qq.byMsg.get(m.id);
     if (oq) {   // an open question: the reaction is the answer
       const rec = JSON.parse(oq.options || '[]')[oq.recommended - 1];
-      const answer = kind === 'up' ? `👍 Yes${rec ? `: go with your recommendation (${rec})` : ', go ahead'}.` : `👎 No${rec ? `, not ${rec}` : ''}. Tell me the other options, or ask what I'd prefer.`;
+      const answer = kind === 'up' ? `👍 Yes${rec ? `: go with your recommendation (${rec})` : ', continue'}.` : `👎 No${rec ? `, not ${rec}` : ''}. Tell me the other options, or ask what I would prefer.`;
       postMessage({ room: oq.room_id, sender: HUMAN_NAME, kind: 'human', content: `@${oq.agent} ${answer}`, reply_to: m.id });
       if (qq.get.get(oq.id).status === 'open') closeQuestion(oq, 'answered', answer, HUMAN_NAME);
     } else {
@@ -1297,8 +1297,8 @@ api.post('/messages/:id/react', wrap((req) => {
         if (!now || !watcherFor(m.room_id)) return;
         const quote = String(m.content).replace(/\s+/g, ' ').slice(0, 100);
         fireWake(m.room_id, m.sender, { manual: true, reason: now.kind === 'up'
-          ? `${who} 👍 approved your message #${m.id} ("${quote}…"). Go ahead with it; no need to reply first.`
-          : `${who} 👎 didn't approve your message #${m.id} ("${quote}…"). Don't go ahead with it. If the room doesn't say why, ask ${who} in one short question what to change.` });
+          ? `${who} 👍 approved your message #${m.id} ("${quote}…"). Continue with it. You do not need to reply first.`
+          : `${who} 👎 did not approve your message #${m.id} ("${quote}…"). Do not continue with it. If the room does not say why, ask ${who} in one short question what to change.` });
       }, 4000));
     }
   }
@@ -1437,7 +1437,7 @@ api.get('/search', wrap((req) => {
 }));
 api.get('/messages/:id', wrap((req) => {   // where a message is, for "#17378" links
   const r = q.getMsg.get(Number(req.params.id) || 0);
-  if (!r) throw new UserError(`message #${req.params.id} doesn't exist (it may have been deleted)`);
+  if (!r) throw new UserError(`message #${req.params.id} does not exist (it may have been deleted)`);
   return rowToMessage(r);
 }));
 api.get('/agents', wrap(() => q.listAgents.all().map(agentView)));
@@ -1649,7 +1649,7 @@ function pauseChanged(roomId, paused, at) {
   if (!String(roomId).startsWith('project:')) return;
   if (paused) {
     pausedSince.set(roomId, at);
-    watcherSay(roomId, `⏸ Room paused: the agents aren't woken until you resume (type \`/resume\`, or turn Auto-wake back on).`);
+    watcherSay(roomId, `⏸ Room paused: the agents are not woken until you resume (type \`/resume\`, or turn Auto-wake back on).`);
     return;
   }
   const since = pausedSince.get(roomId); pausedSince.delete(roomId);
@@ -1657,7 +1657,7 @@ function pauseChanged(roomId, paused, at) {
   watcherSay(roomId, `▶ Room resumed: agents are woken again${n ? `; the lead catches up on the ${n} message${n === 1 ? '' : 's'} posted while it was paused` : ''}.`);
   const w = watcherFor(roomId), lead = String(wakeSettings(roomId).lead || '');
   const agent = w?.agents.find((a) => a.toLowerCase() === lead.toLowerCase());
-  if (n && agent) fireWake(roomId, agent, { manual: true, reason: `The room was paused and is running again. Read the ${n} message${n === 1 ? '' : 's'} posted while it was paused and carry on.` });
+  if (n && agent) fireWake(roomId, agent, { manual: true, reason: `The room was paused and is running again. Read the ${n} message${n === 1 ? '' : 's'} posted while it was paused and continue.` });
 }
 const roomPaused = (roomId) => wakeSettings(roomId).wake === 'paused';
 
@@ -1692,9 +1692,9 @@ function wakeText(roomId, agent, reason, s, rooms = [roomId]) {
   const away = rooms.filter((r) => r !== roomId);
   const where = rooms.join(' and ');
   return `[tropa] ${reason} Read your unread messages in ${where} (tropa read_messages, agent "${agent}", limit ${s.history_limit}). ` +
-    (away.length ? `You were mentioned in ${away.join(' and ')}, a room your team doesn't run: answer there (send_message to that room), not in ${roomId}. ` : '') +
-    'If it assigns you work: post a one-line plan, do it, and finish with a message that @mentions who is next (result, blocker or done). ' +
-    'If it doesn\'t concern you, or it only acknowledges something or says someone is standing by, end your turn without posting: don\'t reply to acknowledgements, and don\'t @mention anyone just to say you\'re idle (a mention wakes them).';
+    (away.length ? `You were mentioned in ${away.join(' and ')}, a room your team does not run: answer there (send_message to that room), not in ${roomId}. ` : '') +
+    'If it gives you work: post a one-line plan and do the work. Then post a message that @mentions the next agent (result, blocker or done). ' +
+    'If it is not for you, or it only acknowledges something, end your turn and do not post. Do not reply to acknowledgements. Do not @mention an agent only to say that you are idle, because a mention wakes it.';
 }
 const sameName = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
 /** Out of credits or at its usage limit (a rate limit retries by itself): it can't work until that changes. */
@@ -1717,7 +1717,7 @@ const CREDIT_SURE = Number(process.env.TROPA_CREDIT_SURE_MS ?? 30e3), CREDITS_WH
 /** An agent paused for running out of credits shows it can work after all (it posted, or it's working): resume it. */
 function proofOfLife(roomId, a, how) {
   if (pausedOf(roomId, a)?.why !== CREDITS_WHY) return;
-  setAgentPaused(roomId, a, false, '', `\`${a}\` ${how}, so it isn't out of credits after all (or its account was topped up): it's back at work.`);
+  setAgentPaused(roomId, a, false, '', `\`${a}\` ${how}, so it is not out of credits after all (or its account was topped up): it is back at work.`);
 }
 function setAgentPaused(roomId, a, on, why = '', note = '') {
   const s = wakeSettings(roomId), p = { ...(s.paused_agents || {}) };
@@ -1761,10 +1761,10 @@ function healLimit(roomId, a) {
   const what = l.kind === 'paused' ? `is paused${l.text ? ` (${l.text})` : ''}` : l.kind === 'credits' ? 'is out of credits' : `reached its usage limit${l.resets ? ` (it resets ${l.resets})` : ''}`;
   const cards = open.length ? ` Its open cards: ${open.slice(0, 6).map((t) => `#${t.id} "${t.title}" (${t.status})`).join('; ')}.` : '';
   const ask = isLead
-    ? `You stand in for the lead until it's back: answer ${HUMAN_NAME}, keep the cards moving and hand off with @mentions.`
-    : `Move what's urgent to a teammate who can work now (update the card's assignee and @mention them), or leave it if it can wait for the reset.`;
-  fireWake(roomId, helper, { manual: true, reason: `\`${a}\` ${what}, so it can't work for now.${cards} ${ask}` });
-  watcherSay(roomId, `🩹 \`${a}\` can't work for now, so \`${helper}\` ${isLead ? 'stands in as lead' : 'is looking after its cards'} until it's back.`);
+    ? `You stand in for the lead until it is back: answer ${HUMAN_NAME}, keep the cards moving and hand off with @mentions.`
+    : `Give urgent work to a teammate who can work now: change the card's assignee and @mention the teammate. If the work can wait for the reset, do not move it.`;
+  fireWake(roomId, helper, { manual: true, reason: `\`${a}\` ${what}, so it cannot work at this time.${cards} ${ask}` });
+  watcherSay(roomId, `🩹 \`${a}\` cannot work at this time, so \`${helper}\` ${isLead ? 'stands in as lead' : 'is looking after its cards'} until it is back.`);
 }
 /** Who a message wakes: @all → everyone but the sender; @name → those agents; human with no
  *  agent mention → the lead (if running) else everyone; agent with no mention → nobody. */
@@ -1835,10 +1835,10 @@ function fireWake(roomId, agent, { manual = false, reason, resumed = false } = {
     why = `New message(s) #${ids[0]}${ids.length > 1 ? `-#${ids[ids.length - 1]}` : ''} from ${who}${away.length ? ` in ${away.join(', ')}` : ''}.`;
   }
   if (msgs.some((m) => m.sender_kind === 'human')) {   // without this, the human sees nothing until the work is done
-    why += ` ${HUMAN_NAME} is waiting on you: if it's work that takes more than a minute, first reply with one line saying what you'll do (e.g. "On it: deploying now, about 5 minutes"), then do it.`;
+    why += ` ${HUMAN_NAME} is waiting on you: if it is work that takes more than a minute, first reply with one line saying what you will do (e.g. "On it: deploying now, about 5 minutes"), then do it.`;
   }
   if (st.standingIn) {
-    why += ` You're standing in for the lead \`${st.standingIn}\`, which is at its usage limit: answer ${HUMAN_NAME} and keep the team moving until it's back (it reads the room then).`;
+    why += ` You are standing in for the lead \`${st.standingIn}\`, which is at its usage limit: answer ${HUMAN_NAME} and keep the team moving until it is back (it reads the room then).`;
     st.standingIn = '';
   }
   st.last = now; st.history.push(now);
@@ -1847,7 +1847,7 @@ function fireWake(roomId, agent, { manual = false, reason, resumed = false } = {
     const ids = msgs.map((m) => `#${m.id}`).join(', '), who = [...new Set(msgs.map((m) => m.sender))].join(', ');
     why = `${who} mentioned you in ${rooms.join(' and ')} (${ids}).`;
     const text = `[tropa] ${why} Read it there (tropa read_messages, room "${rooms[0]}", agent "${agent}") and answer in that room with send_message. ` +
-      `It's not about ${roomId}: post nothing here for it. If it doesn't need you, end your turn without posting.`;
+      `It is not about ${roomId}: post nothing here for it. If it does not need you, end your turn without posting.`;
     pushEvent(roomId, { type: 'wake', agent, reason: why, message_ids: msgs.map((m) => m.id), ...(resumed ? { resumed: true } : {}), text });
     return true;
   }
@@ -1916,7 +1916,7 @@ api.get('/rooms/:id/team', wrap((req) => teamView(roomOf(req))));
 api.post('/rooms/:id/lead', wrap((req) => {   // the page's Make lead (and /lead @agent)
   const roomId = roomOf(req);
   const [name] = teamMembers(roomId, [String(req.body?.agent || '')]);
-  if (!name) throw new UserError(`@${req.body?.agent} isn't on this team`);
+  if (!name) throw new UserError(`@${req.body?.agent} is not on this team`);
   return setLead(roomId, name, { today: req.body?.today === true, by: HUMAN_NAME });
 }));
 api.get('/rooms/:id/wake', wrap((req) => wakeSettings(roomOf(req))));
@@ -1938,7 +1938,7 @@ api.post('/rooms/:id/agents/:name/model', wrap((req) => {
   const w = watcherFor(roomId);
   if (!w) throw new UserError('no watcher is running for this room (start the team with tropa)');
   const agent = w.agents.find((n) => n.toLowerCase() === cleanName(req.params.name).toLowerCase());
-  if (!agent) throw new UserError(`@${req.params.name} isn't running in this team`);
+  if (!agent) throw new UserError(`@${req.params.name} is not running in this team`);
   const model = String(req.body?.model || '').trim();
   if (model && !/^[A-Za-z0-9._:/@-]{1,100}$/.test(model)) throw new UserError('invalid model id');
   const when = req.body?.when === 'now' ? 'now' : 'idle';
@@ -1970,11 +1970,22 @@ api.post('/rooms/:id/agents/:name/options', wrap((req) => {
   if (!w) throw new UserError('no watcher is running for this room (start the team with tropa)');
   if (!w.caps.includes('agent_options')) throw new UserError("this project's kit is older than agent settings: run `tropa update` on it, then restart the team");
   const agent = w.agents.find((n) => n.toLowerCase() === cleanName(req.params.name).toLowerCase());
-  if (!agent) throw new UserError(`@${req.params.name} isn't running in this team`);
+  if (!agent) throw new UserError(`@${req.params.name} is not running in this team`);
   const tool = w.profiles?.[agent]?.tool || '';
   const options = cleanAgentOptions(req.body?.options, tool);
   pushEvent(roomId, { type: 'set_options', agent, options, when: req.body?.when === 'now' ? 'now' : 'idle' });
   return { ok: true, agent, options };
+}));
+// restart every agent in the team, e.g. after turning auto-approve on or off; each picks up its conversation
+api.post('/rooms/:id/restart', wrap((req) => {
+  const roomId = roomOf(req);
+  const w = watcherFor(roomId);
+  if (!w) throw new UserError('no watcher is running for this room (start the team with tropa)');
+  const agents = [...w.agents];
+  if (!agents.length) throw new UserError('no agents are running in this team');
+  for (const agent of agents) pushEvent(roomId, { type: 'restart', agent, quiet: true });
+  postNote(roomId, `↻ Restarting all ${agents.length} agent${agents.length === 1 ? '' : 's'} (${agents.map((a) => '`' + a + '`').join(', ')}): each agent continues its conversation.`);
+  return { ok: true, agents };
 }));
 // restart an agent (also one whose CLI died): the watcher relaunches its tmux window, resuming its session if enabled
 api.post('/rooms/:id/agents/:name/restart', wrap((req) => {
@@ -2009,7 +2020,7 @@ api.post('/rooms/:id/agents/:name/keys', wrap((req) => {
   if (!(w.caps || []).includes('keys')) throw new UserError("this project's watcher is older than terminal input: run tropa update in the project folder");
   const name = cleanName(req.params.name);
   const agent = w.agents.find((n) => n.toLowerCase() === String(name).toLowerCase());
-  if (!agent) throw new UserError(`@${req.params.name} isn't running in this team`);
+  if (!agent) throw new UserError(`@${req.params.name} is not running in this team`);
   const keys = Array.isArray(req.body.keys) ? req.body.keys.map(String) : [];
   if (keys.length > 20 || keys.some((k) => !TERM_KEYS.has(k))) throw new UserError(`keys must be some of: ${[...TERM_KEYS].join(' ')}`);
   const text = typeof req.body.text === 'string' ? req.body.text : '';
@@ -2029,13 +2040,13 @@ const SLASH_BLOCKED = new Set(['exit', 'quit', 'q', 'logout', 'login', 'auth', '
 api.post('/rooms/:id/slash', wrap((req) => {
   const roomId = roomOf(req);
   const w = watcherFor(roomId);
-  if (!w) throw new UserError('the team isn\'t running, so there is no one to run it (start the team first)');
+  if (!w) throw new UserError('the team is not running, so there is no one to run it (start the team first)');
   if (!(w.caps || []).includes('slash')) throw new UserError("this project's watcher is older than agent slash commands: run tropa update in the project folder");
   const raw = String(req.body.text || '').trim();
   const m = raw.match(/^((?:@[\w.-]+[\s,]*)*)\/([A-Za-z0-9_.-][A-Za-z0-9_.:-]{0,79})(?:\s+([\s\S]*))?$/);
   if (!m) throw new UserError('write it as /command, or @agent /command');
   const [, who, name, args = ''] = m;
-  if (SLASH_BLOCKED.has(name.toLowerCase())) throw new UserError(`/${name} can't be run from the chat (it would end, reset or lock up the agent's session)`);
+  if (SLASH_BLOCKED.has(name.toLowerCase())) throw new UserError(`/${name} cannot be run from the chat (it would end, reset or lock up the agent's session)`);
   const text = `/${name}${args.trim() ? ' ' + args.trim() : ''}`;
   if (text.length > 4000) throw new UserError('too long (4000 characters at most)');
   if (/[\u0000-\u0009\u000b-\u001f\u007f]/.test(text)) throw new UserError('it has control characters');
@@ -2045,7 +2056,7 @@ api.post('/rooms/:id/slash', wrap((req) => {
   if (named.some((x) => EVERYONE.has(x))) targets = [...w.agents];
   else if (named.length) {
     const bad = named.filter((x) => !byLower.has(x));
-    if (bad.length) throw new UserError(`@${bad[0]} isn't running in this team`);
+    if (bad.length) throw new UserError(`@${bad[0]} is not running in this team`);
     targets = [...new Set(named.map((x) => byLower.get(x)))];
   } else {
     const lead = byLower.get(String(wakeSettings(roomId).lead || '').toLowerCase());
@@ -2077,7 +2088,7 @@ function skillsView(roomId) {
 api.get('/rooms/:id/skills', wrap((req) => skillsView(roomOf(req))));
 function skillsWatcher(roomId) {
   const w = watcherFor(roomId);
-  if (!w) throw new UserError("the team isn't running, so its skills can't be changed right now (start the team first)");
+  if (!w) throw new UserError("the team is not running, so its skills cannot be changed right now (start the team first)");
   if (!(w.caps || []).includes('skills')) throw new UserError("this project's watcher is older than the Skills panel: run tropa update in the project folder");
   return w;
 }
@@ -2093,7 +2104,7 @@ api.post('/rooms/:id/skills', wrap((req) => {
   if (body.length > 60000) throw new UserError('the instructions are too long');
   const roles = (Array.isArray(b.roles) ? b.roles : []).map(String).filter((r) => /^[A-Za-z0-9._-]{1,40}$/.test(r)).slice(0, 40);
   const exists = (w.skills || []).some((s) => s.dir === name || s.name === name);
-  if (b.create && exists) throw new UserError(`there's already a skill named ${name}`);
+  if (b.create && exists) throw new UserError(`there is already a skill named ${name}`);
   pushEvent(roomId, { type: 'skill_save', name, description, roles: roles.length ? roles : ['all'], body, created: !exists, by: cleanName(b.by) || HUMAN_NAME });
   return { ok: true };
 }));
@@ -2231,7 +2242,7 @@ api.post('/rooms/:id/procs/:pid/stop', wrap((req) => {
   const roomId = roomOf(req);
   const w = watcherFor(roomId);
   const pid = Number(req.params.pid);
-  if (!w || !(w.activity?.procs || []).some((p) => p.pid === pid)) throw new UserError("that isn't running any more");
+  if (!w || !(w.activity?.procs || []).some((p) => p.pid === pid)) throw new UserError("that is not running any more");
   pushEvent(roomId, { type: 'stop_proc', pid });
   w.activity.procs = w.activity.procs.filter((p) => p.pid !== pid);
   broadcast({ type: 'activity', room_id: roomId, activity: w.activity });
@@ -2270,7 +2281,7 @@ function cacheDoc(key, entry, buf) {
 function readDocViaWatcher(roomId, rel) {
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { docReads.delete(id); reject(Object.assign(new Error("the team's watcher didn't send the file in time"), { status: 504 })); }, DOC_WAIT);
+    const timer = setTimeout(() => { docReads.delete(id); reject(Object.assign(new Error("the team's watcher did not send the file in time"), { status: 504 })); }, DOC_WAIT);
     docReads.set(id, { resolve, reject, timer });
     pushEvent(roomId, { type: 'doc_read', id, path: rel });
   });
@@ -2316,10 +2327,10 @@ api.get('/rooms/:id/docs/file', async (req, res) => {
   try {
     const roomId = roomOf(req);
     const v = docsView(roomId);
-    if (!v.watching) return res.status(409).json({ error: "the team isn't running, so its docs folder can't be read (start it with tropa panel → 3)" });
+    if (!v.watching) return res.status(409).json({ error: "the team is not running, so its docs folder cannot be read (start it with tropa panel → 3)" });
     const rel = String(req.query.path || '');
     const entry = v.tree.find((f) => f.path === rel);
-    if (!entry) return res.status(404).json({ error: `${rel || 'that file'} isn't in the docs folder` });
+    if (!entry) return res.status(404).json({ error: `${rel || 'that file'} is not in the docs folder` });
     const key = `${roomId}\0${rel}`;
     let c = docCache.get(key);
     if (!c || c.mtime !== entry.mtime || c.size !== entry.size) c = cacheDoc(key, entry, await readDocViaWatcher(roomId, rel));
@@ -2339,7 +2350,7 @@ api.get('/rooms/:id/docs/file', async (req, res) => {
 });
 api.post('/rooms/:id/docs/dir', wrap((req) => {
   const roomId = roomOf(req);
-  if (!watcherFor(roomId)) throw new UserError("the team isn't running; change docs_dir in .agent_sync/settings.json instead");
+  if (!watcherFor(roomId)) throw new UserError("the team is not running; change docs_dir in .agent_sync/settings.json instead");
   const dir = cleanDocDir(req.body.dir);
   pushEvent(roomId, { type: 'set_docs_dir', dir });
   return { ok: true, dir };
@@ -2365,7 +2376,7 @@ api.post('/rooms/:id/files', rawBody, wrap((req) => {
   const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   if (!buf.length) throw new UserError('empty file');
   const name = cleanFileName(req.query.name);
-  if (/^image\//.test(mimeFor(name)) && buf.length < 8) throw new UserError(`${name} isn't a valid image`);
+  if (/^image\//.test(mimeFor(name)) && buf.length < 8) throw new UserError(`${name} is not a valid image`);
   const sender = cleanName(req.query.sender) || HUMAN_NAME;
   const info = qa.insert.run(roomId, null, name, mimeFor(name), buf.length, '', 'pending', sender, 'human', 0, 0, Date.now());
   const id = Number(info.lastInsertRowid);
@@ -2415,7 +2426,7 @@ api.post('/watch/files/:id/synced', wrap((req) => { qa.synced.run(Number(req.par
 api.post('/watch/files/:id/failed', wrap((req) => {
   qa.failed.run(String(req.body.error || 'failed').slice(0, 300), Number(req.params.id));
   const a = updatedAttachment(Number(req.params.id));
-  if (a && a.uploader_kind === 'agent') watcherSay(a.room_id, `@${a.uploader} couldn't share \`${a.path}\`: ${a.error}`);
+  if (a && a.uploader_kind === 'agent') watcherSay(a.room_id, `@${a.uploader} could not share \`${a.path}\`: ${a.error}`);
   return a;
 }));
 
@@ -2467,8 +2478,8 @@ function sanitizeKeys(k, orInfo) {
 }
 api.get('/host', wrap(() => ({ connected: hostOnline(), ...host.info, human: HUMAN_NAME, can_start: canStartHost() })));
 api.post('/host/start', wrap(() => {   // the page's "Start the helper" button
-  if (!canStartHost()) throw new UserError("TropaAI runs in Docker here, so this page can't start the helper on your computer. It comes back by itself within a minute when TropaAI is set to keep running (tropa autostart on); otherwise open TropaAI with its shortcut, or run tropa start once");
-  if (!startHost('asked from the page', true)) throw new UserError("couldn't start the helper (is tmux installed?)");
+  if (!canStartHost()) throw new UserError("TropaAI runs in Docker here, so this page cannot start the helper on your computer. It starts again automatically in less than a minute when TropaAI is set to keep running (tropa autostart on); otherwise open TropaAI with its shortcut, or run tropa start once");
+  if (!startHost('asked from the page', true)) throw new UserError("could not start the helper (is tmux installed?)");
   return { ok: true, starting: true };
 }));
 api.post('/host/poll', wrap(async (req, res) => {
@@ -2623,10 +2634,10 @@ api.post('/host/openrouter', wrap(async (req) => {
   if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
   const clear = req.body?.clear === true;
   const key = String(req.body?.key || '').trim();
-  if (!clear && !/^[\x21-\x7e]{16,300}$/.test(key)) throw new UserError('that doesn\'t look like an OpenRouter key (they start with sk-or-)');
+  if (!clear && !/^[\x21-\x7e]{16,300}$/.test(key)) throw new UserError('that does not look like an OpenRouter key (they start with sk-or-)');
   const id = crypto.randomUUID();
   const result = await new Promise((resolve) => {
-    const timer = setTimeout(() => { secretJobs.delete(id); resolve({ ok: false, error: "the host helper didn't answer in time; try again" }); }, 45000);
+    const timer = setTimeout(() => { secretJobs.delete(id); resolve({ ok: false, error: "the host helper did not answer in time; try again" }); }, 45000);
     secretJobs.set(id, { resolve, timer });
     host.queue.push(clear ? { type: 'openrouter_key', id, clear: true } : { type: 'openrouter_key', id, key });
     for (const f of [...host.waiters]) f();
@@ -2642,10 +2653,10 @@ api.post('/host/keys/:provider', wrap(async (req) => {
   const clear = req.body?.clear === true;
   const key = String(req.body?.key || '').trim();
   const project = req.body?.project ? slugify(req.body.project) : '';
-  if (!clear && !/^[\x21-\x7e]{16,300}$/.test(key)) throw new UserError(`that doesn't look like ${prov === 'gemini' ? 'a Gemini API key (they start with AIza)' : 'an OpenRouter key (they start with sk-or-)'}`);
+  if (!clear && !/^[\x21-\x7e]{16,300}$/.test(key)) throw new UserError(`that does not look like ${prov === 'gemini' ? 'a Gemini API key (they start with AIza)' : 'an OpenRouter key (they start with sk-or-)'}`);
   const id = crypto.randomUUID();
   const result = await new Promise((resolve) => {
-    const timer = setTimeout(() => { secretJobs.delete(id); resolve({ ok: false, error: "the host helper didn't answer in time; try again" }); }, 45000);
+    const timer = setTimeout(() => { secretJobs.delete(id); resolve({ ok: false, error: "the host helper did not answer in time; try again" }); }, 45000);
     secretJobs.set(id, { resolve, timer });
     host.queue.push({ type: 'api_key', id, provider: prov, project, ...(clear ? { clear: true } : { key }) });
     for (const f of [...host.waiters]) f();
@@ -2694,12 +2705,12 @@ api.post('/rooms/:id/claude-desktop', wrap(async (req) => {
   }
   const id = crypto.randomUUID();
   const result = await new Promise((resolve) => {
-    const timer = setTimeout(() => { desktopJobs.delete(id); resolve({ ok: false, error: "the host helper didn't answer in time; try again" }); }, 45000);
+    const timer = setTimeout(() => { desktopJobs.delete(id); resolve({ ok: false, error: "the host helper did not answer in time; try again" }); }, 45000);
     desktopJobs.set(id, { resolve, timer });
     host.queue.push({ type: 'claude_desktop', id, action, project, agent });
     for (const f of [...host.waiters]) f();
   });
-  if (result.ok && action === 'connect') watcherSay(roomId, `Claude Desktop is connected to this room as @${result.agent}. It joins when you next open Claude Desktop and ask it to check the room; it isn't woken like the team's agents.`);
+  if (result.ok && action === 'connect') watcherSay(roomId, `Claude Desktop is connected to this room as @${result.agent}. It joins when you next open Claude Desktop and ask it to check the room; it is not woken like the team's agents.`);
   if (result.ok && action === 'disconnect' && result.removed) watcherSay(roomId, 'Claude Desktop is disconnected from this room (from its next restart).');
   return result;
 }));
@@ -2792,7 +2803,7 @@ function createProject(b) {
     const k = String(v || '').trim();
     if (!k) continue;
     if (!KEY_PROVIDERS[prov]) throw new UserError(`unknown API key provider "${prov}"`);
-    if (!/^[\x21-\x7e]{16,300}$/.test(k)) throw new UserError(`that doesn't look like a ${KEY_PROVIDERS[prov]} API key`);
+    if (!/^[\x21-\x7e]{16,300}$/.test(k)) throw new UserError(`that does not look like a ${KEY_PROVIDERS[prov]} API key`);
     projectKeys[prov] = k;
   }
   const design = b.design_system ? String(b.design_system) : '';
@@ -2946,7 +2957,7 @@ api.post('/host/shares/:id', wrap((req) => {
     const warn = b.warning ? `\n⚠️ ${String(b.warning).slice(0, 200)}` : '';
     shareNote(s.room_id, `🌐 **Share #${s.id} is live:** ${s.url} → localhost:${s.port}${s.by && s.by !== HUMAN_NAME ? ` (asked by @${s.by})` : ''}\n` +
       `Anyone with this link can open it. It stops ${s.hours ? `in ${s.hours} h` : 'when you stop it'}, or now with \`@tropa stop share ${s.id}\`.${warn}`);
-    wakeRequester(s, `Share #${s.id} is live: ${s.url} → localhost:${s.port}. Post it where it's needed; don't share it outside the room.`);
+    wakeRequester(s, `Share #${s.id} is live: ${s.url} → localhost:${s.port}. Post it where it is needed; do not share it outside the room.`);
   } else if (st === 'failed') {
     shareNote(s.room_id, `❌ Share #${s.id} (port ${s.port}) failed: ${s.error || 'ngrok did not start'}`);
     wakeRequester(s, `Share #${s.id} failed: ${s.error || 'ngrok did not start'}`);
@@ -3181,8 +3192,8 @@ function cleanDeps(roomId, selfId, mergeIds, contractIds) {
   if (kindOf.size > 30) throw new UserError('a task can depend on at most 30 others');
   const all = new Map(tq.list.all(roomId).map((t) => [t.id, t]));
   for (const n of kindOf.keys()) {
-    if (n === selfId) throw new UserError(`#${n} can't depend on itself`);
-    if (!all.has(n)) throw new UserError(`#${n} isn't a task on this board`);
+    if (n === selfId) throw new UserError(`#${n} cannot depend on itself`);
+    if (!all.has(n)) throw new UserError(`#${n} is not a task on this board`);
   }
   if (selfId) {   // would the new edges make a loop? walk from each new dependency through the board's existing ones
     const seen = new Set();
@@ -3257,7 +3268,7 @@ function planMarkdown(roomId) {
   for (const t of views) (groups[t.ready ? 'ready' : t.status] ||= []).push(`t${t.id}`);
   for (const [cls, ids] of Object.entries(groups)) lines.push(`  class ${ids.join(',')} ${cls}`);
   const table = views.map((t) => `| ${t.id} | ${label(t.title)} | ${t.assignee ? '@' + t.assignee : ''} | ${t.branch || ''} | ${t.deps.map((d) => `${d.kind === 'contract' ? '~' : ''}${d.id}`).join(', ')} | ${t.ready ? 'ready' : t.status} |`);
-  return `${PLAN_MARK}\n# Plan\n\nThe task board as a flowchart. An arrow means "waits for"; a dashed arrow means it only needs that task's contract (~ in the table).\nColours: grey to do · green border ready · blue doing · purple review · yellow QA · red blocked · green done.\n\n` +
+  return `${PLAN_MARK}\n# Plan\n\nThe task board as a flowchart. An arrow means "waits for"; a dashed arrow means it only needs that task's contract (~ in the table).\nColors: gray is to do, green border is ready, blue is doing, purple is review, yellow is QA, red is blocked, green is done.\n\n` +
     '```mermaid\n' + (views.length ? lines.join('\n') : 'flowchart LR\n  empty["No tasks yet"]') + '\n```\n\n' +
     `| # | Task | Owner | Branch | After | Status |\n|---|---|---|---|---|---|\n${table.join('\n')}\n`;
 }
@@ -3409,7 +3420,7 @@ function askHuman({ roomId, agent, question, options, recommended, fallback, min
   const deadline = fallback && mins ? Date.now() + mins * 60e3 : 0;
   const at = deadline ? new Date(deadline).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TZ }) : '';
   const content = `@${HUMAN_NAME} ${question}` + (opts.length ? '\n' + opts.map((o, i) => `${i + 1}. ${o}${i + 1 === rec ? ' (recommended)' : ''}`).join('\n') : '') +
-    (fallback ? `\nIf there's no answer${at ? ` by ${at}` : ''}: ${fallback}` : '');
+    (fallback ? `\nIf there is no answer${at ? ` by ${at}` : ''}: ${fallback}` : '');
   asking = true;
   let msg;
   try { msg = postMessage({ room: roomId, sender: agent, kind: 'agent', content }); } finally { asking = false; }
@@ -3449,7 +3460,7 @@ setInterval(() => {   // deadlines: the agent goes ahead with what it said it wo
     watcherSay(q.room_id, `⏱ No answer to @${q.agent}'s question (#${q.message_id}), so it goes ahead with: ${q.fallback}`);
     const w = watcherFor(q.room_id);
     const agent = w?.agents.find((a) => a.toLowerCase() === q.agent.toLowerCase());
-    if (agent) fireWake(q.room_id, agent, { manual: true, reason: `No answer to your question #${q.message_id} by the deadline: go ahead with what you proposed (${q.fallback}).` });
+    if (agent) fireWake(q.room_id, agent, { manual: true, reason: `No answer to your question #${q.message_id} by the deadline. Continue with what you proposed (${q.fallback}).` });
   }
 }, 15000).unref();
 api.get('/questions', wrap(() => qq.list.all(Date.now() - 24 * 3600e3).map(questionView)));
@@ -3553,10 +3564,10 @@ function autoHeal(roomId) {
     if (quiet < lim.doing_quiet * min || now - h.at < HEAL_GAP * min || h.step > 2) continue;
     const mins = Math.round(quiet / min);
     if (h.step === 0) {
-      fireWake(roomId, a, { manual: true, reason: `Your card #${t.id} "${t.title}" is in Doing, but you've been quiet for ${mins} min. Carry on with it, or move it on: blocked (say what you need, and from whom), review or done (say so and @mention who's next).` });
+      fireWake(roomId, a, { manual: true, reason: `Your card #${t.id} "${t.title}" is in Doing, but you have been quiet for ${mins} min. Continue the work, or move the card: blocked (say what you need and from whom), review or done (say so and @mention the next agent).` });
     } else if (h.step === 1) {
       pushEvent(roomId, { type: 'restart', agent: a, quiet: true });
-      watcherSay(roomId, `🩹 \`${a}\` stopped moving on #${t.id} "${t.title}", even after a nudge, so it's being restarted (it picks up where it left off).`);
+      watcherSay(roomId, `🩹 \`${a}\` stopped moving on #${t.id} "${t.title}", even after a nudge, so it is being restarted (it continues its conversation).`);
     } else {
       const helper = lead && !sameName(lead, a) && !limitOf(w, lead) ? lead : '';
       if (helper) fireWake(roomId, helper, { manual: true, reason: `\`${a}\` has been stuck on card #${t.id} "${t.title}" for ${mins} min, even after a nudge and a restart. Look at what it has done so far, then reassign the card to someone else, split it, or ask ${HUMAN_NAME} if it needs a decision.` });
@@ -3575,7 +3586,7 @@ function autoHeal(roomId) {
   const who = lead && !limitOf(w, lead) ? lead : standIn(w, lead ? [lead] : []);
   if (!who) return;
   const list = left.slice(0, 8).map((t) => `#${t.id} "${t.title}" (${t.status}${t.assignee ? `, ${t.assignee}` : ''})`).join('; ');
-  fireWake(roomId, who, { manual: true, reason: `The room has been quiet for ${Math.round((now - talked) / min)} min, but ${left.length} card${left.length === 1 ? ' is' : 's are'} unfinished: ${list}. Check the board and get the next one moving (assign it with an @mention), or tell ${HUMAN_NAME} what's blocking.` });
+  fireWake(roomId, who, { manual: true, reason: `The room has been quiet for ${Math.round((now - talked) / min)} min, but ${left.length} card${left.length === 1 ? ' is' : 's are'} unfinished: ${list}. Check the board and get the next one moving (assign it with an @mention), or tell ${HUMAN_NAME} what is blocking.` });
   steps.set('quiet', { step: h.step + 1, at: now, talked });
 }
 const attnSig = new Map();
@@ -3613,7 +3624,7 @@ function agentSpec(slug, b) {
   let src = '';
   if (b.clone_of) {   // a copy of a teammate: same CLI, model, role and instruction unless given here (the host reads them from its agent.json)
     src = teamMembers(roomId, [String(b.clone_of)])[0];
-    if (!src) throw new UserError(`there's no agent @${cleanName(b.clone_of)} on this team to clone`);
+    if (!src) throw new UserError(`there is no agent @${cleanName(b.clone_of)} on this team to clone`);
   }
   const a = { name: cleanName(b.name) || (src ? freeName(roomId, src) : ''), tool: String(b.tool || b.cli || (src ? '' : 'claude')).toLowerCase(), model: String(b.model || '').trim(),
     role: String(b.role || '').trim().slice(0, 200), instruction: String(b.instruction || '').trim().slice(0, 2000), ...(src ? { clone_of: src } : {}),
@@ -3717,7 +3728,7 @@ function approveAgentReq(r, edits = {}) {
   queueAddAgent(r.room_id, r.slug, a);
   r.agent = a; settleAgentReq(r, 'approved');
   shareNote(r.room_id, `✅ ${HUMAN_NAME} approved ${agentDesc(a)}. Starting it…`);
-  wakeAgentReq(r, `${HUMAN_NAME} approved @${a.name} (request #${r.id}); it's starting now and joins the room in a few seconds. Give it its first assignment with an @mention.`);
+  wakeAgentReq(r, `${HUMAN_NAME} approved @${a.name} (request #${r.id}); it is starting now and joins the room in a few seconds. Give it its first assignment with an @mention.`);
   return r;
 }
 // Approving or denying in plain words: "approve backend2", "yes add it" in reply to the request (or to the lead's
@@ -3752,8 +3763,8 @@ function agentReqReply(m) {
 function denyAgentReq(r, why) {
   if (r.status !== 'requested') throw new UserError(`request #${r.id} is ${r.status}, not waiting for approval`);
   settleAgentReq(r, 'denied');
-  shareNote(r.room_id, `🚫 ${HUMAN_NAME} didn't add @${r.agent.name}${why ? `: ${why}` : ''}.`);
-  wakeAgentReq(r, `Your request to add @${r.agent.name} was denied${why ? `: ${why}` : ''}. Carry on with the current team.`);
+  shareNote(r.room_id, `🚫 ${HUMAN_NAME} did not add @${r.agent.name}${why ? `: ${why}` : ''}.`);
+  wakeAgentReq(r, `Your request to add @${r.agent.name} was denied${why ? `: ${why}` : ''}. Continue with the current team.`);
   return r;
 }
 const agentReqOf = (req) => { const r = agentReqs.get(Number(req.params.id)); if (!r) throw new UserError('unknown request'); return r; };
@@ -3764,7 +3775,7 @@ let roomReqSeq = 0;
 const roomReqView = (r) => ({ id: r.id, room_id: r.room_id, slug: r.slug, name: r.name, brief: r.brief, team: r.team, path: r.path || '', by: r.by, reason: r.reason, status: r.status, message_id: r.message_id || 0, created_at: r.created_at });
 const roomReqChanged = (r) => broadcast({ type: 'room_request', request: roomReqView(r) });
 function requestRoom(roomId, spec, { by, reason }) {
-  if (!hostOnline()) throw new UserError("TropaAI's helper isn't running on the computer, so no folder or team can be set up right now");
+  if (!hostOnline()) throw new UserError("TropaAI's helper is not running on the computer, so no folder or team can be set up right now");
   const s = roomId ? wakeSettings(roomId) : { room_growth: 'auto' };   // no room: the human asked this agent directly
   if ((s.room_growth || 'ask') === 'off') throw new UserError(`starting new rooms is turned off for this project; ask @${HUMAN_NAME} in the room instead`);
   const name = String(spec.name || '').trim().slice(0, 80), slug = slugify(name);
@@ -3808,11 +3819,11 @@ function createRequestedRoom(r, auto = false) {
     origin: `_Created by @${r.by}${from ? ` from ${from}` : ` at ${HUMAN_NAME}'s request`}${r.reason ? `: ${r.reason}` : ''}._`,
     // no @mention: a message from the human without one goes to the lead, whatever its name turns out to be
     kickoff: `You lead this new room, created by @${r.by}${from ? ` from ${from}` : ''}. Read the brief in docs/, plan the work, and post the plan here in a few lines.` +
-      (from ? ` When there's a result (or a question) for ${from}, post it there with send_message (room "${r.room_id}").` : ` @${r.by} may post here too.`),
+      (from ? ` When there is a result (or a question) for ${from}, post it there with send_message (room "${r.room_id}").` : ` @${r.by} may post here too.`),
     start: true, trust: true, auto_approve: false });
   r.status = 'created'; r.slug = res.room?.id?.replace(/^project:/, '') || r.slug; roomReqChanged(r);
   shareNote(r.room_id || 'general', `🏠 ${auto ? `@${r.by} created` : `${HUMAN_NAME} approved`} the new room **#${r.slug}**${r.path ? ` in \`${r.path}\`` : ''}. Its folder and team start in a minute, with a lead running it${r.room_id ? '; its lead reports back here' : ''}.`);
-  if (!auto) wakeAgentReq(r, `${HUMAN_NAME} approved the new room #${r.slug} (request #${r.id}); it's starting now. Its lead reports back here; you can post to it with send_message (room "project:${r.slug}").`);
+  if (!auto) wakeAgentReq(r, `${HUMAN_NAME} approved the new room #${r.slug} (request #${r.id}); it is starting now. Its lead reports back here; you can post to it with send_message (room "project:${r.slug}").`);
   return r;
 }
 function approveRoomReq(r) {
@@ -3822,8 +3833,8 @@ function approveRoomReq(r) {
 function denyRoomReq(r, why) {
   if (r.status !== 'requested') throw new UserError(`room request #${r.id} is ${r.status}, not waiting for approval`);
   r.status = 'denied'; roomReqChanged(r);
-  shareNote(r.room_id, `🚫 ${HUMAN_NAME} didn't start #${r.slug}${why ? `: ${why}` : ''}.`);
-  wakeAgentReq(r, `Your request for a new room #${r.slug} was denied${why ? `: ${why}` : ''}. Carry on in this room.`);
+  shareNote(r.room_id, `🚫 ${HUMAN_NAME} did not start #${r.slug}${why ? `: ${why}` : ''}.`);
+  wakeAgentReq(r, `Your request for a new room #${r.slug} was denied${why ? `: ${why}` : ''}. Continue in this room.`);
   return r;
 }
 const roomReqOf = (req) => { const r = roomReqs.get(Number(req.params.id)); if (!r) throw new UserError('unknown room request'); return r; };
@@ -3866,10 +3877,10 @@ function restartCommand(m) {
   const all = words.some((x) => EVERYONE.has(x.slice(1).toLowerCase()));
   const names = all ? (w?.agents || []) : teamMembers(m.room_id, words);
   if (!names.length) return false;   // "@nobody restart": just a message
-  if (!w) { shareNote(m.room_id, "⚠️ The team isn't running, so nobody can be restarted. Start it first."); return true; }
+  if (!w) { shareNote(m.room_id, "⚠️ The team is not running, so nobody can be restarted. Start it first."); return true; }
   for (const agent of names) pushEvent(m.room_id, { type: 'restart', agent });
   const list = names.map((n) => `\`${n}\``).join(', ');
-  watcherSay(m.room_id, `↻ Restarting ${list}: ${names.length === 1 ? 'its CLI stops and starts again on the same conversation' : 'their CLIs stop and start again on the same conversations'}, which also reconnects ${names.length === 1 ? 'its' : 'their'} MCP tools. Anything ${names.length === 1 ? 'it was' : 'they were'} doing is cut off.`);
+  watcherSay(m.room_id, `↻ Restarting ${list}: ${names.length === 1 ? 'its CLI stops and starts again on the same conversation' : 'their CLIs stop and start again on the same conversations'}, which also reconnects ${names.length === 1 ? 'its' : 'their'} MCP tools. Anything ${names.length === 1 ? 'it was' : 'they were'} doing has stopped.`);
   return true;
 }
 // ---------- passing the lead ----------
@@ -3893,17 +3904,17 @@ function setLead(roomId, name, { today = false, by = HUMAN_NAME, back = false } 
   if (keepBack.toLowerCase() === String(name).toLowerCase()) keepBack = '';   // handing it back early to the usual lead
   setWakeSettings(roomId, { lead: name, lead_back: keepBack, lead_until: today && keepBack ? nextMidnight() : 0 });
   const until = today && keepBack ? ` for today: \`${keepBack}\` takes it back at midnight` : '';
-  watcherSay(roomId, back ? `👑 It's a new day, so \`${name}\` leads this room again (\`${old}\` led it for the day).`
+  watcherSay(roomId, back ? `👑 It is a new day, so \`${name}\` leads this room again (\`${old}\` led it for the day).`
     : `👑 \`${name}\` leads this room now${old ? ` (was \`${old}\`)` : ''}${until}. Messages that name nobody go to \`${name}\`.`);
   const agent = w?.agents.find((a) => a.toLowerCase() === String(name).toLowerCase());
   if (agent) {
     const lim = old && limitOf(w, w.agents.find((a) => a.toLowerCase() === old.toLowerCase()));
     fireWake(roomId, agent, { manual: true, reason: back
-      ? `It's a new day: you lead this room again. Catch up on what \`${old}\` did while leading (the room and the task board), then carry on: answer ${HUMAN_NAME} and keep the cards moving with @mentions.`
+      ? `It is a new day: you lead this room again. Catch up on what \`${old}\` did while leading (the room and the task board), then continue: answer ${HUMAN_NAME} and keep the cards moving with @mentions.`
       : `${by} made you the lead of this room${old ? `, taking over from \`${old}\`${lim ? ' (it is at its usage limit)' : ''}` : ''}${until ? ' for today' : ''}. Read the recent messages and the task board, then coordinate: answer ${HUMAN_NAME}, assign the next cards with @mentions, review what is handed in.` });
   }
   const prevAgent = old && w?.agents.find((a) => a.toLowerCase() === old.toLowerCase());
-  if (prevAgent && !limitOf(w, prevAgent)) fireWake(roomId, prevAgent, { manual: true, reason: `\`${name}\` leads this room now${until ? ' (for today)' : ''}. Finish the cards you own, and take direction from @${name}; don't assign work yourself meanwhile.` });
+  if (prevAgent && !limitOf(w, prevAgent)) fireWake(roomId, prevAgent, { manual: true, reason: `\`${name}\` leads this room now${until ? ' (for today)' : ''}. Finish the cards you own, and take direction from @${name}; do not assign work yourself meanwhile.` });
   return { lead: name, changed: true, back_to: keepBack, until: today && keepBack ? nextMidnight() : 0 };
 }
 function leadCommand(m) {
@@ -3954,7 +3965,7 @@ function doRemoval(roomId, names, { by, reason }) {
   const done = [], failed = [];
   for (const n of names) { try { removeAgentNow(n); done.push(n); } catch (e) { failed.push(`${n} (${e.message})`); } }
   shareNote(roomId, `🗑 ${by.toLowerCase() === HUMAN_NAME.toLowerCase() ? HUMAN_NAME : '@' + by} removed ${atList(done) || 'nobody'}${reason ? `: ${reason}` : ''}.` +
-    `${failed.length ? ` Couldn't remove ${failed.join(', ')}.` : ''} Their messages and usage are kept.`);
+    `${failed.length ? ` Could not remove ${failed.join(', ')}.` : ''} Their messages and usage are kept.`);
   return { done, failed };
 }
 function confirmRemoval(r) {
@@ -3968,7 +3979,7 @@ function cancelRemoval(r) {
   if (r.status !== 'requested') throw new UserError(`removal #${r.id} is ${r.status}`);
   r.status = 'cancelled'; rmReqChanged(r);
   shareNote(r.room_id, `↩ Kept ${atList(r.names)} (removal cancelled).`);
-  if (r.by.toLowerCase() !== HUMAN_NAME.toLowerCase()) wakeAgentReq(r, `${HUMAN_NAME} kept ${atList(r.names)}; don't remove them.`);
+  if (r.by.toLowerCase() !== HUMAN_NAME.toLowerCase()) wakeAgentReq(r, `${HUMAN_NAME} kept ${atList(r.names)}; do not remove them.`);
   return r;
 }
 const rmReqOf = (req) => { const r = rmReqs.get(Number(req.params.id)); if (!r) throw new UserError('unknown removal request'); return r; };
@@ -4070,13 +4081,13 @@ api.post('/rooms/:id/stop', wrap((req) => {
   const roomId = roomOf(req);
   if (!roomId.startsWith('project:')) throw new UserError('only project rooms have a team');
   const slug = roomId.slice('project:'.length);
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine, so the team can\'t be stopped from here');
+  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine, so the team cannot be stopped from here');
   const tmux = watchers.get(roomId)?.tmux || '';
   host.queue.push({ id: `stop-${slug}-${Date.now()}`, type: 'stop_project', slug, tmux_session: tmux, reason: 'stopped from the page' });
   for (const f of [...host.waiters]) f();
   watchers.delete(roomId);   // shows as stopped right away
   for (const k of [...wakeState.keys()]) if (k.startsWith(roomId + '\0')) { clearTimeout(wakeState.get(k).timer); wakeState.delete(k); }
-  shareNote(roomId, `${HUMAN_NAME} stopped the team. Start it again any time; each agent picks up its conversation where it left off.`);
+  shareNote(roomId, `${HUMAN_NAME} stopped the team. You can start it again at any time; each agent continues its conversation.`);
   broadcastTeam(roomId);
   return { ok: true };
 }));

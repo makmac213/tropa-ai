@@ -60,7 +60,7 @@
     --hm0: #ebedf0; --hm1: #9be9a8; --hm2: #40c463; --hm3: #30a14e; --hm4: #216e39;
     }
   }
-  /* dark mode palettes (Settings → Dark mode colours): Graphite is the base above; these only change the dark theme */
+  /* dark mode palettes (Settings → Dark mode colors): Graphite is the base above; these only change the dark theme */
   :root[data-palette="ink"][data-theme="dark"] { --bg: #0a0f1c; --panel: #0f1626; --panel2: #18233a; --line: #22304a; --text: #e6edf7; --muted: #97a4ba; --system: #97a4ba; --accent: #5cc8ff; --accent-weak: rgba(92,200,255,0.14); --fill-accent: #0b6fa8; --code: #070b15; --hm0: #18233a; }
   @media (prefers-color-scheme: dark) { :root[data-palette="ink"]:not([data-theme="light"]) { --bg: #0a0f1c; --panel: #0f1626; --panel2: #18233a; --line: #22304a; --text: #e6edf7; --muted: #97a4ba; --system: #97a4ba; --accent: #5cc8ff; --accent-weak: rgba(92,200,255,0.14); --fill-accent: #0b6fa8; --code: #070b15; --hm0: #18233a; } }
   :root[data-palette="ember"][data-theme="dark"] { --bg: #121110; --panel: #1a1816; --panel2: #25221e; --line: #34302a; --text: #efeae3; --muted: #a69e94; --system: #a69e94; --accent: #f0a35e; --accent-weak: rgba(240,163,94,0.14); --fill-accent: #a8520f; --code: #0d0c0b; --hm0: #25221e; }
@@ -146,7 +146,7 @@
     body.quiet main > header { container-type: inline-size; container-name: hdr; }
     body.quiet .hrow > * { flex-shrink: 0; }
     body.quiet .hrow > #roomTitle { flex: 0 1 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    body.quiet .hrow > #roomTopic { flex: 1 1 0; min-width: 0; }   /* the topic only takes what's left: the room name never shrinks for it */
+    body.quiet .hrow > #roomTopic { flex: 1 1 0; min-width: 0; }   /* the topic only takes what is left: the room name never shrinks for it */
     @container hdr (max-width: 1360px) { .hrow > #roomTopic { display: none; } .cmdk-btn .cmdk-t { display: none; } .cmdk-btn { width: auto !important; } }
     @container hdr (max-width: 1080px) { .adv-team .lbl { display: none; } .hdr-mode .mode-sw { width: 148px !important; } }
     @container hdr (max-width: 960px) { #askBtn .t, #attnBtn .t { display: none; } }
@@ -921,7 +921,6 @@
   .ts-sw .k { width: 32px; height: 18px; border-radius: 9px; background: var(--line); position: relative; flex: none; transition: background .15s; }
   .ts-sw .k::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
   .ts-sw[aria-checked="true"] .k { background: var(--fill-ok); } .ts-sw[aria-checked="true"] .k::after { transform: translateX(14px); background: #fff; }
-  .ts-sw[data-setapprove][aria-checked="true"] .k { background: var(--fill-warn); }
   .tbtn.ic { display: inline-grid; place-items: center; width: 30px; height: 28px; padding: 0; }
   .tbtn.ic.on { background: var(--accent-weak); border-color: var(--accent); color: var(--text); }
   .ts-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 6; width: 340px; max-height: 70vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line);
@@ -1509,7 +1508,7 @@
         <button class="send" id="sendBtn">Send</button>
       </div>
       <div class="hint-row"><div class="hint">Enter to send · Shift+Enter for new line · @ suggests names (Tab picks) · drop or paste files · /help for commands</div>
-        <button type="button" class="as-btn" id="asBtn" title="Follow new messages when you're at the bottom of the chat"></button></div>
+        <button type="button" class="as-btn" id="asBtn" title="Follow new messages when you are at the bottom of the chat"></button></div>
     </div>
   </main>
 </div>
@@ -1563,7 +1562,7 @@
       </div>
       <div class="fld">
         <label class="h" for="agDesc">Description</label>
-        <input id="agDesc" placeholder="what it's working on" autocomplete="off">
+        <input id="agDesc" placeholder="what it is working on" autocomplete="off">
       </div>
     </div>
     <div class="err" id="agErr"></div>
@@ -1597,13 +1596,13 @@
       <small class="mut" style="display:block;font-size:12px">On a phone, TropaAI always uses its compact layout.</small>
     </div>
     <div class="set-sec">
-      <span class="h">Dark mode colours</span>
-      <div class="pal-grid" role="radiogroup" aria-label="Dark mode colours"><label class="pal-tile"><input type="radio" name="palette" value="graphite"><span class="pal-sw" style="background:#0c0e13"><i style="background:#1f2430"></i><i style="background:#93a8ff"></i></span><span class="pal-n">Graphite<small>Cool near-black, periwinkle accent</small></span></label><label class="pal-tile"><input type="radio" name="palette" value="ink"><span class="pal-sw" style="background:#0a0f1c"><i style="background:#18233a"></i><i style="background:#5cc8ff"></i></span><span class="pal-n">Ink<small>Deep blue-black, cyan accent</small></span></label><label class="pal-tile"><input type="radio" name="palette" value="ember"><span class="pal-sw" style="background:#121110"><i style="background:#25221e"></i><i style="background:#f0a35e"></i></span><span class="pal-n">Ember<small>Warm charcoal, amber accent</small></span></label><label class="pal-tile"><input type="radio" name="palette" value="plum"><span class="pal-sw" style="background:#0f0d15"><i style="background:#211c2e"></i><i style="background:#b49cff"></i></span><span class="pal-n">Plum<small>Midnight violet, lavender accent</small></span></label><label class="pal-tile"><input type="radio" name="palette" value="moss"><span class="pal-sw" style="background:#0b0f0d"><i style="background:#1a221d"></i><i style="background:#6fdcae"></i></span><span class="pal-n">Moss<small>Green-black, mint accent</small></span></label><label class="pal-tile"><input type="radio" name="palette" value="oled"><span class="pal-sw" style="background:#000000"><i style="background:#161618"></i><i style="background:#8ab4ff"></i></span><span class="pal-n">Black (OLED)<small>True black, highest contrast</small></span></label></div>
+      <span class="h">Dark mode colors</span>
+      <div class="pal-grid" role="radiogroup" aria-label="Dark mode colors"><label class="pal-tile"><input type="radio" name="palette" value="graphite"><span class="pal-sw" style="background:#0c0e13"><i style="background:#1f2430"></i><i style="background:#93a8ff"></i></span><span class="pal-n">Graphite<small>Cool near-black, periwinkle accent</small></span></label><label class="pal-tile"><input type="radio" name="palette" value="ink"><span class="pal-sw" style="background:#0a0f1c"><i style="background:#18233a"></i><i style="background:#5cc8ff"></i></span><span class="pal-n">Ink<small>Deep blue-black, cyan accent</small></span></label><label class="pal-tile"><input type="radio" name="palette" value="ember"><span class="pal-sw" style="background:#121110"><i style="background:#25221e"></i><i style="background:#f0a35e"></i></span><span class="pal-n">Ember<small>Warm charcoal, amber accent</small></span></label><label class="pal-tile"><input type="radio" name="palette" value="plum"><span class="pal-sw" style="background:#0f0d15"><i style="background:#211c2e"></i><i style="background:#b49cff"></i></span><span class="pal-n">Plum<small>Midnight violet, lavender accent</small></span></label><label class="pal-tile"><input type="radio" name="palette" value="moss"><span class="pal-sw" style="background:#0b0f0d"><i style="background:#1a221d"></i><i style="background:#6fdcae"></i></span><span class="pal-n">Moss<small>Green-black, mint accent</small></span></label><label class="pal-tile"><input type="radio" name="palette" value="oled"><span class="pal-sw" style="background:#000000"><i style="background:#161618"></i><i style="background:#8ab4ff"></i></span><span class="pal-n">Black (OLED)<small>True black, highest contrast</small></span></label></div>
       <small class="mut" id="palNote" style="display:block;margin-top:6px;font-size:12px"></small>
     </div>
     <div class="set-sec">
       <span class="h">Read-aloud voice engine</span>
-      <label class="set-radio"><input type="radio" name="ttsEngine" value="kokoro"><span>Kokoro <small>Local neural voices in Docker. Most natural; falls back to system voices if it isn't running.</small></span></label>
+      <label class="set-radio"><input type="radio" name="ttsEngine" value="kokoro"><span>Kokoro <small>Local neural voices in Docker. Most natural; falls back to system voices if it is not running.</small></span></label>
       <label class="set-radio"><input type="radio" name="ttsEngine" value="mac"><span>System voices <small>Your computer's built-in voices (macOS, Windows or Linux). Instant, no container needed.</small></span></label>
       <div class="set-status" id="ttsStatus"><span id="ttsStatusText">Checking…</span><button type="button" class="linkbtn" id="ttsRecheck">Check again</button></div>
     </div>
@@ -1621,7 +1620,7 @@
     </div>
     <div class="set-sec">
       <span class="h">Notifications</span>
-      <label class="set-radio"><input type="checkbox" id="notifySound"><span>Play a sound with notifications<small>Turn notifications on with the bell at the bottom of the sidebar. You're notified when a message @mentions you (approvals, questions, stalled or crashed agents, finished work) and you're not looking at that room.</small></span></label>
+      <label class="set-radio"><input type="checkbox" id="notifySound"><span>Play a sound with notifications<small>Turn notifications on with the bell at the bottom of the sidebar. TropaAI tells you about @mentions, approvals, questions, stopped agents and finished work. It does this only for rooms that you are not looking at.</small></span></label>
     </div>
     <div class="set-sec">
       <span class="h">Setup</span>
@@ -1653,7 +1652,7 @@
 <dialog id="pkDlg">
   <form method="dialog" id="pkForm">
     <h3 id="pkTitle">Project keys</h3>
-    <p class="pk-lead">A project's own key is used instead of your global one, only for this project's agents (separate billing, separate limits). Saved on this computer in <code>~/.config/tropa/keys/&lt;project&gt;/</code>, never in the project folder or git.</p>
+    <p class="pk-lead">This project's agents use this key instead of your global key. Use it for separate billing or separate limits. Saved on this computer in <code>~/.config/tropa/keys/&lt;project&gt;/</code>, never in the project folder or git.</p>
     <div id="pkRows"></div>
     <div class="err" id="pkErr"></div>
     <div class="btns"><button value="close" class="primary">Done</button></div>
@@ -1665,7 +1664,7 @@
 <dialog id="deskDlg" aria-labelledby="deskTitle">
   <form id="deskForm" novalidate>
     <h3 id="deskTitle">Connect Claude Desktop</h3>
-    <p class="or-lead">Chat with this project's team from the Claude Desktop app. TropaAI changes Claude Desktop's settings for you, so there's nothing to edit by hand.</p>
+    <p class="or-lead">Chat with this project's team from the Claude Desktop app. TropaAI changes Claude Desktop's settings for you, so there is nothing to edit by hand.</p>
     <div id="deskBody"><div class="or-status">Checking Claude Desktop on this computer…</div></div>
     <div class="err" id="deskErr"></div>
     <div class="btns"><button type="button" id="deskOff" hidden style="color:var(--danger)">Disconnect</button><span style="flex:1"></span><button type="button" id="deskClose">Close</button><button type="submit" class="primary" id="deskGo" hidden>Connect</button></div>
@@ -1692,7 +1691,7 @@
     <label class="f" for="tdDepPick">Depends on <small>what has to happen before this can start</small></label>
     <div class="td-deps" id="tdDeps"></div>
     <div class="td-depadd"><select id="tdDepPick" aria-label="Add a task this one waits for"></select>
-      <select id="tdDepKind" aria-label="How it waits"><option value="merge">until it's done</option><option value="contract">only for its contract</option></select>
+      <select id="tdDepKind" aria-label="How it waits"><option value="merge">until it is done</option><option value="contract">only for its contract</option></select>
       <button type="button" class="tbtn" id="tdDepAdd">Add</button></div>
     <div class="td-unb" id="tdUnb"></div>
     <label class="f" for="tdNote">Note <small>one line, e.g. what blocks it</small></label>
@@ -1718,8 +1717,8 @@
       <div><label class="f" for="mdRuns">Runs on</label><select id="mdRuns"><option value="cloud">Cloud</option><option value="ollama">Ollama</option><option value="openrouter">OpenRouter</option></select></div>
       <div><label class="f" for="mdModel">New model</label><input id="mdModel" spellcheck="false"></div>
     </div>
-    <label class="set-radio"><input type="radio" name="mdWhen" value="idle" checked><span>When it's idle<small>waits for its current step to finish</small></span></label>
-    <label class="set-radio"><input type="radio" name="mdWhen" value="now"><span>Right now<small>may cut off what it's doing</small></span></label>
+    <label class="set-radio"><input type="radio" name="mdWhen" value="idle" checked><span>When it is idle<small>waits for its current step to finish</small></span></label>
+    <label class="set-radio"><input type="radio" name="mdWhen" value="now"><span>Right now<small>stops its current work</small></span></label>
     <p class="md-how" id="mdHow"></p>
     <div class="err" id="mdErr"></div>
     <div class="btns"><button type="button" id="mdCancel">Cancel</button><button type="submit" class="primary" id="mdGo">Switch</button></div>
@@ -1741,8 +1740,8 @@
     <div id="aaWhereRow" hidden>
       <label class="f" for="aaWhere">Where it works</label>
       <select id="aaWhere"><option value="local">This computer</option><option value="cloud">Claude's cloud (claude.ai/code)</option></select>
-      <div class="hint" id="aaWhereHelp" style="margin-bottom:10px" hidden>It works on your project's GitHub repository in a Claude Code cloud session, so its work goes on even while this computer sleeps. It can't read the room: TropaAI sends it the messages meant for it, and posts what it pushes to <code>tropa/&lt;name&gt;/…</code> branches here, while TropaAI is running on this computer. Before you add it:
-        <ul><li>Claude Code is signed in with your claude.ai account (Pro, Max, Team or Enterprise; API keys don't work)</li>
+      <div class="hint" id="aaWhereHelp" style="margin-bottom:10px" hidden>It works on your project's GitHub repository in a Claude Code cloud session. It continues while this computer sleeps. It cannot read the room. TropaAI sends it its messages and posts what it pushes to <code>tropa/&lt;name&gt;/…</code> branches here, while TropaAI is running on this computer. Before you add it:
+        <ul><li>Claude Code is signed in with your claude.ai account (Pro, Max, Team or Enterprise; API keys do not work)</li>
         <li>GitHub is connected at <a href="https://claude.ai/code" target="_blank" rel="noopener">claude.ai/code</a>, and this project is on GitHub with its branch pushed</li>
         <li>Optional: at claude.ai/code, pick the cloud environment (network access, setup script, variables) your sessions use</li></ul>
         Its usage counts toward your Claude plan.</div>
@@ -1767,7 +1766,7 @@
 <dialog id="helloDlg" aria-labelledby="helloTitle">
   <form id="helloForm" method="dialog" novalidate>
     <h3 id="helloTitle">Welcome to TropaAI</h3>
-    <p class="mut" style="margin:-4px 0 14px">You'll build a team of AI agents that works for you. First, what should they call you?</p>
+    <p class="mut" style="margin:-4px 0 14px">You will build a team of AI agents that works for you. First, what should they call you?</p>
     <label class="f" for="helloName">Your name <small>one word they can @mention</small></label>
     <input id="helloName" autocomplete="given-name" spellcheck="false" maxlength="40" placeholder="e.g. Maria">
     <div class="hello-prev" id="helloPrev" aria-live="polite"></div>
@@ -1780,7 +1779,7 @@
 <dialog id="setupDlg">
   <form method="dialog">
     <h3>Set up TropaAI</h3>
-    <p class="su-lead">What this computer has, and how to fix what's missing. Rows marked <i>optional</i> can be skipped. This page re-checks itself every few seconds while it's open.</p>
+    <p class="su-lead">What this computer has, and how to fix what is missing. Rows marked <i>optional</i> can be skipped. This page re-checks itself every few seconds while it is open.</p>
     <div id="suRows"></div>
     <div class="btns"><button type="button" id="suAgain">Check again</button><span style="flex:1"></span><button value="close">Close</button><button type="button" class="primary" id="suGo">Create your first project</button></div>
   </form>
@@ -1806,12 +1805,12 @@
     <div class="np-cols"><div class="np-left">
     <div class="np-team-head">THE PROJECT</div>
     <div class="np-mode" id="npMode"><label><input type="radio" name="npMode" value="new" checked> New folder</label><label><input type="radio" name="npMode" value="existing"> Existing project folder</label></div>
-    <div id="npExisting" hidden><label class="f" for="npFolderPick">Folder <small>the team works on what's in it</small></label>
+    <div id="npExisting" hidden><label class="f" for="npFolderPick">Folder <small>the team works on what is in it</small></label>
       <div class="np-pick"><select id="npFolderPick"></select><button type="button" class="tbtn" id="npBrowse" hidden title="Pick the folder with your computer's own folder window">Browse…</button></div>
       <div class="np-hint np-blocked" id="npBlocked" hidden></div>
       <div id="npPathBox" hidden><input id="npPath" placeholder="~/work/my-app" spellcheck="false" autocomplete="off">
         <div class="np-hint">Any folder in your home folder or on an external drive (not hidden or system folders). To allow other places, set <code>TROPA_PROJECT_ROOTS</code> before starting the host helper.</div></div>
-      <label class="set-radio"><input type="checkbox" id="npUntouched" checked><span>Leave the folder untouched<small>Nothing is added to it: the team's own files (setup, agents, docs, plan) are kept in a team folder of their own, and the agents work on the code in your folder. Untick to put the team kit inside the folder, which the branch and review workflow needs.</small></span></label></div>
+      <label class="set-radio"><input type="checkbox" id="npUntouched" checked><span>Leave the folder untouched<small>TropaAI adds nothing to the folder. It keeps the team's files in a separate folder. The agents work on the code in your folder. The branch and review workflow needs the team kit in the folder. To put it there, clear this option.</small></span></label></div>
     <div class="np-grid">
       <div><label class="f" for="npName">Name</label><input id="npName" placeholder="e.g. Recipe Finder" autocomplete="off"></div>
       <div id="npFolderBox"><label class="f" for="npFolder">Folder <small>created inside <button type="button" class="linkbtn" id="npWhere" title="Choose where the new folder is created">change where…</button></small></label><div class="np-folder"><span id="npBase">~/projects/</span><input id="npFolder" placeholder="recipe-finder" autocomplete="off" spellcheck="false"></div></div>
@@ -1832,7 +1831,7 @@
     <label class="f" for="npKickoff">Kickoff message <small>posted as you once the team is up · leave empty to say hi yourself</small></label>
     <textarea id="npKickoff" rows="2"></textarea>
     <label class="set-radio" id="npGitRow"><input type="checkbox" id="npGit" checked><span>Make it a git repo (main branch)<small>developers then work on their own branches/worktrees; the lead reviews, QA tests, the lead merges</small></span></label>
-    <label class="set-radio"><input type="checkbox" id="npAuto"><span>Auto-approve: agents don't ask for permission<small>faster and unattended, but they run commands and edit files without your OK (the secret scan and guardrail rules still apply). You can switch it in the ▦ Team view.</small></span></label>
+    <label class="set-radio"><input type="checkbox" id="npAuto"><span>Auto-approve: agents do not ask for permission<small>faster and unattended, but they run commands and edit files without your OK (the secret scan and guardrail rules still apply). You can switch it in the ▦ Team view.</small></span></label>
     <label class="set-radio" id="npTrustRow"><input type="checkbox" id="npTrust" checked><span>Pre-trust the project in Claude Code / Codex / Gemini CLI<small>skips the first-run “trust this folder?” prompt (backups of ~/.claude.json, ~/.codex/config.toml and ~/.gemini/trustedFolders.json are kept)</small></span></label>
     </details>
     </div><div class="np-right">
@@ -2017,7 +2016,7 @@
       const res = await api(`/rooms/${encodeURIComponent(roomId)}/archive`, { method: 'POST', body: { archived: on } });
       Object.assign(r, res); renderSidebar(); renderRoomNote();
       const name = simple() ? projectTitle(r) : r.project;
-      infoInline(on ? `Archived ${name}. It's under Archived at the end of the projects list${res.team_running ? '; its team is still running' : ''}.` : `${name} is back in the projects list.`);
+      infoInline(on ? `Archived ${name}. It is under Archived at the end of the projects list${res.team_running ? '; its team is still running' : ''}.` : `${name} is back in the projects list.`);
     } catch (err) { alertInline(err.message); }
   }
   // ---------- sidebar ----------
@@ -2102,13 +2101,13 @@
     const arch = !!slug && !state.searching && state.rooms.find((r) => r.id === state.current)?.archived_at;
     if (arch) {
       el.hidden = false;
-      el.innerHTML = `<span class="t"><b>This project is archived.</b> It's hidden from the projects list; everything in it is kept${paused ? ', and the room is paused' : ''}.</span>
+      el.innerHTML = `<span class="t"><b>This project is archived.</b> It is hidden from the projects list; everything in it is kept${paused ? ', and the room is paused' : ''}.</span>
         <button type="button" class="tbtn pri" data-unarchive-project="${esc(state.current)}">Unarchive</button>`;
       return;
     }
     el.hidden = !none && !paused;
     if (paused) {
-      el.innerHTML = `<span class="t"><b>This room is paused.</b> Nothing wakes the agents, and the watcher doesn't nudge them. Your messages are kept; the lead catches up when you resume.</span>
+      el.innerHTML = `<span class="t"><b>This room is paused.</b> Nothing wakes the agents, and the watcher does not nudge them. Your messages are kept; the lead catches up when you resume.</span>
         <button type="button" class="tbtn pri" data-resume>Resume</button>`;
       return;
     }
@@ -2127,7 +2126,7 @@
       try {
         const room = state.rooms.find((r) => r.id === state.current);
         await api('/projects', { method: 'POST', body: { name: room?.topic || slug, slug, folder: slug, topic: room?.topic || slug, brief: '', agents: [], parent: newParent() || undefined,
-          kickoff: `@lead You're the lead of this room. Say hi to ${state.human || 'the human'} in one line and ask what this project is about.`,
+          kickoff: `@lead You are the lead of this room. Say hi to ${state.human || 'the human'} in one line and ask what this project is about.`,
           tools: [], design_system: '', git: true, auto_approve: false, start: true, trust: true, keys: {} } });
       } catch (err) { delete state.addingLead[slug]; renderRoomNote(); alertInline(err.message); }
       renderRoomNote(); return;
@@ -2259,7 +2258,7 @@
     return menu ? menuButtons(n, menu) : '';
   }
   function actsHtml(m) {
-    return `<div class="actions"><button data-react="up" data-rxmsg="${m.id}" class="${myRx(m) === 'up' ? 'on' : ''}" title="Approve${m.sender_kind === 'agent' ? `: tells ${esc(m.sender)} to go ahead` : ''}" aria-label="Thumbs up">${HICON.up}</button><button data-react="down" data-rxmsg="${m.id}" class="${myRx(m) === 'down' ? 'on' : ''}" title="Disapprove${m.sender_kind === 'agent' ? `: tells ${esc(m.sender)} not to go ahead` : ''}" aria-label="Thumbs down">${HICON.down}</button><button data-read="${m.id}" class="${tts.current === m.id ? 'on' : ''}">${tts.current === m.id ? 'Stop' : 'Read'}</button><button data-reply="${m.id}">Reply</button><button data-pin="${m.id}"${m.pinned_at ? ' data-unpin class="on"' : ''} title="${m.pinned_at ? 'Unpin' : 'Pin it to re-read later (it stays in the side panel)'}">${m.pinned_at ? 'Unpin' : 'Pin'}</button><button data-copy="${m.id}">Copy</button><button data-del="${m.id}">Delete</button></div>`;
+    return `<div class="actions"><button data-react="up" data-rxmsg="${m.id}" class="${myRx(m) === 'up' ? 'on' : ''}" title="Approve${m.sender_kind === 'agent' ? `: tells ${esc(m.sender)} to continue` : ''}" aria-label="Thumbs up">${HICON.up}</button><button data-react="down" data-rxmsg="${m.id}" class="${myRx(m) === 'down' ? 'on' : ''}" title="Disapprove${m.sender_kind === 'agent' ? `: tells ${esc(m.sender)} to stop` : ''}" aria-label="Thumbs down">${HICON.down}</button><button data-read="${m.id}" class="${tts.current === m.id ? 'on' : ''}">${tts.current === m.id ? 'Stop' : 'Read'}</button><button data-reply="${m.id}">Reply</button><button data-pin="${m.id}"${m.pinned_at ? ' data-unpin class="on"' : ''} title="${m.pinned_at ? 'Unpin' : 'Pin it to re-read later (it stays in the side panel)'}">${m.pinned_at ? 'Unpin' : 'Pin'}</button><button data-copy="${m.id}">Copy</button><button data-del="${m.id}">Delete</button></div>`;
   }
   // 👍 / 👎: a quick approve or disapprove. An agent whose message you react to is told; on its question, it's the answer.
   const myRx = (m) => (m.reactions || []).find((r) => r.who.toLowerCase() === myName().toLowerCase())?.kind || '';
@@ -2273,7 +2272,7 @@
     const m = [...state.messages.values()].flat().find((x) => x.id === id);
     const next = m && myRx(m) === kind ? '' : kind;   // the same thumb again takes it back
     try { await api(`/messages/${id}/react`, { method: 'POST', body: { kind: next, by: myName() } });
-      if (next && m?.sender_kind === 'agent') infoInline(next === 'up' ? `${m.sender} is told to go ahead.` : `${m.sender} is told not to go ahead.`); }
+      if (next && m?.sender_kind === 'agent') infoInline(next === 'up' ? `${m.sender} is told to continue.` : `${m.sender} is told to stop.`); }
     catch (err) { alertInline(err.message); }
   }
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-react][data-rxmsg]'); if (b) react(Number(b.dataset.rxmsg), b.dataset.react); });
@@ -2687,16 +2686,16 @@
     const b = $('#bellBtn'); if (!b) return;
     const on = notifyPref(), blocked = 'Notification' in window && Notification.permission === 'denied';
     b.innerHTML = on ? HICON.bell : HICON.bellOff; b.setAttribute('aria-label', on ? 'Notifications on' : 'Notifications off');
-    b.title = !('Notification' in window) ? "This browser can't show notifications" : blocked ? 'Notifications are blocked for this site: allow them in the browser\'s site settings'
+    b.title = !('Notification' in window) ? "This browser cannot show notifications" : blocked ? 'Notifications are blocked for this site: allow them in the browser\'s site settings'
       : on ? 'Notifications on: you are told when someone needs you (click to turn off)' : 'Turn on notifications: approvals, questions, stalls and finished work';
   }
   $('#bellBtn').addEventListener('click', async () => {
-    if (!('Notification' in window)) { alertInline("This browser can't show notifications."); return; }
+    if (!('Notification' in window)) { alertInline("This browser cannot show notifications."); return; }
     if (notifyPref()) { localSet('airc.notify', 'off'); renderBell(); infoInline('Notifications off.'); return; }
     const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (p !== 'granted') { localSet('airc.notify', 'off'); renderBell(); alertInline('Notifications are blocked for this site; allow them in the browser\'s site settings.'); return; }
     localSet('airc.notify', 'on'); renderBell();
-    try { new Notification('TropaAI notifications are on', { body: "You'll be told when an agent needs you: approvals, questions, stalls and finished work.", icon: 'favicon.png' }); } catch {}
+    try { new Notification('TropaAI notifications are on', { body: "You will be told when an agent needs you: approvals, questions, stalls and finished work.", icon: 'favicon.png' }); } catch {}
   });
   renderBell();
   document.addEventListener('visibilitychange', () => {
@@ -2944,7 +2943,7 @@
         if (typeof got === 'string') { showTtsPill('kokoro', kokoroVoiceFor(seg.m.sender)); await playUrl(got, token); continue; }
         tts.engine = 'browser';                      // Kokoro failed: use Mac voices until the next re-check
         tts.checkedAt = Date.now(); tts.kokoroError = got?.message || tts.kokoroError; renderTtsSettings();
-        if (!tts.warned) { tts.warned = true; alertInline('Kokoro didn\'t respond — using your system voices for now (see Settings).'); }
+        if (!tts.warned) { tts.warned = true; alertInline('Kokoro did not respond. TropaAI uses your system voices. Refer to Settings.'); }
       }
       if (!macVoices().length) await waitForVoices();
       const v = browserVoiceFor(seg.m.sender);
@@ -2953,10 +2952,10 @@
       if (result === 'stuck') {
         tts.macStuck = true; renderTtsSettings();
         if (tts.kokoroUp) {
-          alertInline('Chrome\'s speech engine isn\'t responding — reading with Kokoro instead. Quit and reopen Chrome to fix system voices.');
+          alertInline('Chrome\'s speech engine is not responding — reading with Kokoro instead. Quit and reopen Chrome to fix system voices.');
           tts.engine = 'kokoro'; i--; continue;          // redo this piece with Kokoro
         }
-        alertInline('Chrome\'s speech engine isn\'t responding (a Chrome bug). Quit and reopen Chrome (⌘Q), then try again.');
+        alertInline('Chrome\'s speech engine is not responding (a Chrome bug). Quit and reopen Chrome (⌘Q), then try again.');
         break;
       }
     }
@@ -2991,7 +2990,7 @@
     if (!list.length) { alertInline('Nothing to read here yet.'); return; }
     if (arg && /^#?\d+$/.test(arg) && arg.startsWith('#')) {
       const m = findMsg(Number(arg.slice(1)));
-      if (!m) { alertInline(`Message ${arg} isn't loaded in this view.`); return; }
+      if (!m) { alertInline(`Message ${arg} is not loaded in this view.`); return; }
       speakMessages([m]); return;
     }
     const n = arg ? Math.min(Math.max(parseInt(arg, 10) || 1, 1), 50) : 1;
@@ -3063,7 +3062,7 @@
         ${pz ? '' : `<button class="tbtn" data-wake="${esc(name)}" title="Tell ${esc(name)} to read the room now">Wake</button>`}
         <button class="tbtn" data-pausea="${esc(name)}" data-on="${pz ? 0 : 1}" title="${pz ? `Put ${esc(name)} back to work: it gets the messages that came in meanwhile` : `Take ${esc(name)} off work for now (e.g. its account is out of credits): nothing is typed into it until you resume it`}">${pz ? 'Resume' : 'Pause'}</button>
         ${lead ? '' : `<button class="tbtn" data-mklead="${esc(name)}" title="Make ${esc(name)} the lead of this room (for today, or from now on)">Make lead</button>`}
-        <button class="tbtn" data-restart="${esc(name)}" title="Restart ${esc(name)}'s CLI (it resumes its conversation). Use it when it's stuck, crashed or logged out">Restart</button>
+        <button class="tbtn" data-restart="${esc(name)}" title="Restart ${esc(name)}'s CLI (it resumes its conversation). Use it when it is stuck, crashed or logged out">Restart</button>
         <button class="tbtn" data-clone="${esc(name)}" title="Add a copy of ${esc(name)}: same CLI, model, role and instructions under a new name (change the model if this one is rate-limited)">Clone</button>
         <button class="tbtn warn" data-remove="${esc(name)}" title="Remove ${esc(name)} from the team: stops its CLI and moves agents/${esc(name)}/ to agents/.removed/">Remove</button></div>
       ${pz ? `<div class="appr lim"><span><b>Paused</b>${pz.why ? ` · ${esc(pz.why)}` : ''} · since ${esc(fmtTime(pz.since))}. Nothing is typed into it; its messages wait.</span><button class="tbtn" data-pausea="${esc(name)}" data-on="0">Resume</button></div>` : ''}
@@ -3072,7 +3071,7 @@
         <button class="tbtn" data-clone="${esc(name)}" title="Add a copy of ${esc(name)} on another model">Clone</button>${lead ? '<button class="tbtn" data-mklead="" title="Let another agent lead while this one is stuck">Pass the lead…</button>' : ''}</div>` : ''}
       ${p.state === 'approval' ? `<div class="appr"><span>Waiting for approval${p.prompt ? `: <b>${esc(p.prompt)}</b>` : ''}</span>
         <button class="tbtn" data-approve="${esc(name)}" data-act="yes">Approve</button>
-        <button class="tbtn" data-approve="${esc(name)}" data-act="always" title="Yes, and don't ask again this session">Always</button>
+        <button class="tbtn" data-approve="${esc(name)}" data-act="always" title="Yes, and do not ask again this session">Always</button>
         <button class="tbtn warn" data-approve="${esc(name)}" data-act="no">Deny</button></div>` : ''}
       <pre class="screen">${esc(p.text || '(no screen yet)')}</pre>${termBar(name, t)}</div>`;
   }
@@ -3248,10 +3247,10 @@
     const arrow = (id, cls, style) => `<marker id="${id}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="emark ${cls}"${style} d="M0,1 L10,5 L0,9 L2.5,5 z"/></marker>`;
     const z = graphZoom(), moved = Object.keys(graphSaved()).length;
     const lead = g.lead && g.pos[g.lead];
-    return `<div class="ghead"><div><h4>Team map</h4><p>Who's talking to whom, from the last 60 messages</p></div>
+    return `<div class="ghead"><div><h4>Team map</h4><p>Who is talking to whom, from the last 60 messages</p></div>
         <div class="gtools">${moved ? '<button type="button" class="txt" data-greset title="Put everyone back in place">Reset layout</button>' : ''}
           <span class="seg"><button type="button" data-gzoom="-1" title="Zoom out" aria-label="Zoom out"${z <= GZOOM[0] ? ' disabled' : ''}>−</button><button type="button" class="txt" style="border:0;border-radius:0;border-left:1px solid var(--line)" data-gzoom="0" title="Actual size">${Math.round(z * 100)}%</button><button type="button" data-gzoom="1" title="Zoom in" aria-label="Zoom in"${z >= GZOOM[GZOOM.length - 1] ? ' disabled' : ''}>+</button></span></div></div>
-      <div class="gcanvas" style="--gz:${z}"><svg viewBox="0 0 ${g.W} ${g.H}" role="img" aria-label="Team map: who's talking to whom" data-lead="${esc(g.lead || '')}">
+      <div class="gcanvas" style="--gz:${z}"><svg viewBox="0 0 ${g.W} ${g.H}" role="img" aria-label="Team map: who is talking to whom" data-lead="${esc(g.lead || '')}">
       <defs>
         <radialGradient id="gGlow"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.16"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></radialGradient>
         <radialGradient id="gShade" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".13"/><stop offset=".55" stop-color="#fff" stop-opacity=".03"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></radialGradient>
@@ -3261,7 +3260,7 @@
       <g aria-hidden="true">${grid.join('')}${lead ? `<circle cx="${lead.x}" cy="${lead.y}" r="230" fill="url(#gGlow)"/>` : ''}</g>
       ${edgeSvg.join('')}${dots.join('')}${pills.join('')}${nodeSvg}</svg></div>
       <div class="legend"><span><i style="background:var(--ok)"></i>working</span><span><i style="background:var(--run)"></i>background shell</span><span><i style="background:var(--lim)"></i>limit / out of credits</span><span><i style="background:var(--idle)"></i>idle</span><span><i style="background:var(--human)"></i>needs approval</span><span><i style="background:var(--fill-accent);box-shadow:0 0 0 2px var(--accent)"></i>you</span></div>
-      <div class="ghint">Arrows: who mentioned whom, in the sender's colour; thicker means more messages, and moving dots are the latest ones. Click an agent to see its terminal, drag it to move it.</div>`;
+      <div class="ghint">Arrows: who mentioned whom, in the sender's color; thicker means more messages, and moving dots are the latest ones. Click an agent to see its terminal, drag it to move it.</div>`;
   }
   function updateGraph() {
     const t = state.team[state.current]; const graph = $('#graph'); const side = $('#graphSide');
@@ -3314,8 +3313,9 @@
         <label class="ts-check" title="Hide agents idle for over ${INACTIVE_MIN} min (the lead and anyone waiting for you always show)"><input type="checkbox" data-hideinactive ${state.hideInactive ? 'checked' : ''}> Only active${state.hideInactive && h ? ` <span class="mut">· ${h} hidden</span>` : ''}</label>
         <span class="sp"></span>
         ${sw(`data-setwake="${paused ? 'auto' : 'paused'}"`, !paused, 'Auto-wake', paused ? 'Paused: nothing wakes the agents. Click to resume.' : 'Agents wake when a message is for them. Click to pause the room.')}
-        ${sw(`data-setapprove="${s.auto_approve ? 'off' : 'on'}"`, !!s.auto_approve, 'Auto-approve', s.auto_approve ? 'Agents run without asking; the watcher presses yes on any prompt. Restart agents to apply.' : 'Agents ask before risky actions, and you approve here. Restart agents to apply.')}
+        ${sw(`data-setapprove="${s.auto_approve ? 'off' : 'on'}"`, !!s.auto_approve, 'Auto-approve', s.auto_approve ? 'Agents run without asking; the watcher presses yes on any prompt. Click Restart all to apply.' : 'Agents ask before risky actions, and you approve here. Click Restart all to apply.')}
         <button class="tbtn" data-wake="*" ${t.watching ? '' : 'disabled'}>Wake all</button>
+        <button class="tbtn" data-restartall ${t.watching && (t.agents || []).length ? '' : 'disabled'} title="Stop and start every agent's CLI, e.g. after changing Auto-approve. Each agent continues its conversation.">Restart all</button>
         <button class="tbtn pri" data-addagent>Add agent</button>
         <button type="button" class="tbtn ic ${state.teamSettings ? 'on' : ''}" data-teamsettings aria-expanded="${!!state.teamSettings}" aria-label="Team settings" title="Team settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
       </div>
@@ -3323,20 +3323,20 @@
         <div class="ts-top"><b>Team settings</b><button type="button" class="x" data-teamsettings aria-label="Close team settings">×</button></div>
         <div class="ts-sec"><div class="ts-h">Who gets woken</div>
           ${row('Lead', `<select data-set="lead"><option value="">none</option>${names.map((n) => `<option ${n.toLowerCase() === (s.lead || '').toLowerCase() ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`, 'Gets the messages that name nobody')}
-          ${row('Messages wake', sel('wake_rules', [['smart', "who's @mentioned"], ['all', 'everyone']], s.wake_rules === 'all' ? 'all' : 'smart'), 'smart: @mentions, the lead, and @all · everyone: every message wakes every agent')}
+          ${row('Messages wake', sel('wake_rules', [['smart', "who is @mentioned"], ['all', 'everyone']], s.wake_rules === 'all' ? 'all' : 'smart'), 'smart: @mentions, the lead, and @all · everyone: every message wakes every agent')}
           ${row('Wait between wakes', `<span><input type="number" min="0" max="3600" data-set="cooldown_seconds" value="${esc(s.cooldown_seconds ?? 20)}"> s</span>`, 'Minimum seconds between wake-ups of the same agent')}
           ${row('Most wakes per hour', `<span><input type="number" min="0" max="1000" data-set="max_wakes_per_agent_per_hour" value="${esc(s.max_wakes_per_agent_per_hour ?? 0)}"> /h</span>`, '0 = no limit')}</div>
         <div class="ts-sec"><div class="ts-h">When the lead wants to…</div>
-          ${row('Add an agent', sel('team_growth', [['ask', 'ask me'], ['auto', 'do it'], ['off', "don't allow"]], s.team_growth || 'ask'), 'request_agent: ask you in the room, add it at once, or not allowed. You can always add one yourself.')}
+          ${row('Add an agent', sel('team_growth', [['ask', 'ask me'], ['auto', 'do it'], ['off', "do not allow"]], s.team_growth || 'ask'), 'request_agent: ask you in the room, add it at once, or not allowed. You can always add one yourself.')}
           ${s.team_growth === 'auto' ? row('…at most', `<span><input type="number" min="0" max="20" data-set="auto_agents_per_hour" value="${esc(s.auto_agents_per_hour ?? 2)}"> /h</span>`, 'Past this, its requests wait for your OK') : ''}
-          ${row('Start a new room', sel('room_growth', [['ask', 'ask me'], ['auto', 'do it'], ['off', "don't allow"]], s.room_growth || 'ask'), 'create_room for part of the work')}
-          ${row('Remove an agent', sel('team_shrink', [['auto', 'do it'], ['ask', 'ask me'], ['off', "don't allow"]], s.team_shrink || 'auto'), 'Removals you ask for in the chat are always confirmed first')}</div>
+          ${row('Start a new room', sel('room_growth', [['ask', 'ask me'], ['auto', 'do it'], ['off', "do not allow"]], s.room_growth || 'ask'), 'create_room for part of the work')}
+          ${row('Remove an agent', sel('team_shrink', [['auto', 'do it'], ['ask', 'ask me'], ['off', "do not allow"]], s.team_shrink || 'auto'), 'Removals you ask for in the chat are always confirmed first')}</div>
         <div class="ts-sec"><div class="ts-h">Keeping it healthy</div>
-          ${row('Auto-heal', sel('auto_heal', [['true', 'on'], ['false', 'off']], String(s.auto_heal ?? true)), 'Holds wakes for agents at their limit, nudges then restarts quiet cards, wakes the lead in a quiet room, interrupts steps stuck for 30 min')}
+          ${row('Auto-heal', sel('auto_heal', [['true', 'on'], ['false', 'off']], String(s.auto_heal ?? true)), 'Holds wakes for agents at their limit. Nudges, then restarts, agents on quiet cards. Wakes the lead in a quiet room. Interrupts steps stuck for 30 min.')}
           ${row('Compact sessions', sel('auto_compact', [['true', 'on'], ['false', 'off']], String(s.auto_compact ?? true)), "Shrinks a long session (its CLI's /compact or /compress) after a card or when idle; the lead is only asked")}
           ${(s.auto_compact ?? true) ? `${row('…past', `<span><input type="number" min="20" max="2000" step="10" data-set="compact_at_k" value="${esc(s.compact_at_k ?? 150)}"> k tokens</span>`)}${row('…or idle', `<span><input type="number" min="2" max="240" data-set="compact_idle_min" value="${esc(s.compact_idle_min ?? 10)}"> min</span>`)}` : ''}</div>
         <div class="ts-sec"><div class="ts-h">This project</div>
-          <div class="ts-links"><button type="button" class="linkbtn" data-projkeys>API keys</button><button type="button" class="linkbtn" data-fixteam title="Restart whatever stopped: the room watcher and any agent that crashed (they resume their conversation). Starts the team if it isn't running.">Fix the team</button></div>
+          <div class="ts-links"><button type="button" class="linkbtn" data-projkeys>API keys</button><button type="button" class="linkbtn" data-fixteam title="Restart whatever stopped: the room watcher and any agent that crashed (they resume their conversation). Starts the team if it is not running.">Fix the team</button></div>
           <div class="mut" style="font-size:12px">${t.watching ? `Running in tmux session <code>${esc(t.tmux_session || '')}</code>` : 'The room watcher is offline'}</div></div>
       </aside>`;
   }
@@ -3363,9 +3363,9 @@
         ? `<div class="graphwrap"><div class="graph" id="graph">${graphSvg(t)}</div><div class="graph-side" id="graphSide">${cardHtml(graphSelected(t), t)}</div></div>`
         : `<div class="grid ${L === 'auto' ? '' : 'cols-' + L}">${names.map((n) => cardHtml(n, t)).join('')}</div>`)
       : `<div class="empty">${t.watching ? 'The watcher is running, but no agents are in tmux yet.'
-        : `The team isn't running.<br>${state.host?.connected
-          ? `<button type="button" class="tbtn pri start-team" id="startTeam">Start the team</button><br><small class="mut">Starts every agent that isn't running, and the room watcher.</small>`
-          : helperOff('the team can\'t be started from here yet')}`}</div>`);
+        : `The team is not running.<br>${state.host?.connected
+          ? `<button type="button" class="tbtn pri start-team" id="startTeam">Start the team</button><br><small class="mut">Starts every agent that is not running, and the room watcher.</small>`
+          : helperOff('the team cannot be started from here yet')}`}</div>`);
     renderTeamBar(); renderAttention();
     el.querySelectorAll('pre.screen').forEach((pre) => { pre.scrollTop = pre.scrollHeight; });
   }
@@ -3395,7 +3395,7 @@
   }
   $('#teamPower').addEventListener('click', async () => {
     const t = state.team[state.current] || {}, id = state.current, on = !!t.watching;
-    if (on && !confirm(`Stop the team for ${projectOf(id)}?\n\nEvery agent and the room watcher stop, and work in progress is interrupted. Chat, tasks and files stay as they are.\n\nStart it again any time: each agent picks up its conversation where it left off.`)) return;
+    if (on && !confirm(`Stop the team for ${projectOf(id)}?\n\nEvery agent and the room watcher stop, and work in progress is interrupted. Chat, tasks and files stay as they are.\n\nYou can start it again at any time. Each agent continues its conversation.`)) return;
     teamPower.set(id, { busy: on ? 'stop' : 'start', until: Date.now() + 60e3 }); renderTeamPower();
     try { await api(`/rooms/${encodeURIComponent(id)}/${on ? 'stop' : 'start'}`, { method: 'POST', body: {} }); }
     catch (err) { alertInline(err.message); teamPower.delete(id); }
@@ -3449,7 +3449,7 @@
     const room = state.rooms.find((r) => r.id === `project:${slug}`);
     const agents = state.agents.filter((a) => (a.project || '').toLowerCase() === slug.toLowerCase());
     $('#delProjTitle').textContent = `Delete project ${slug}?`;
-    $('#delProjText').textContent = `This stops the team (every agent and its watcher), deletes the room #${slug} and its ${room?.message_count || 0} messages for everyone, and it stays deleted until you create the project again. It can't be undone. Files in the project folder are not touched.`;
+    $('#delProjText').textContent = `This stops the team (every agent and its watcher), deletes the room #${slug} and its ${room?.message_count || 0} messages for everyone, and it stays deleted until you create the project again. It cannot be undone. Files in the project folder are not touched.`;
     $('#delProjAgents').checked = agents.length > 0; $('#delProjAgents').disabled = !agents.length;
     $('#delProjAgentList').textContent = agents.length ? agents.map((a) => a.name).join(', ') : 'none registered';
     $('#delProjDlg').returnValue = '';
@@ -3474,7 +3474,7 @@
       const el = document.createElement('script');
       el.src = src; el.async = true;
       if (integrity) { el.integrity = integrity; el.crossOrigin = 'anonymous'; }
-      el.onload = resolve; el.onerror = () => { delete scripts[src]; el.remove(); reject(new Error(`couldn't load ${src}`)); };
+      el.onload = resolve; el.onerror = () => { delete scripts[src]; el.remove(); reject(new Error(`could not load ${src}`)); };
       document.head.appendChild(el);
     }));
   }
@@ -3591,7 +3591,7 @@
       const res = await fetch(url); if (!res.ok) throw new Error(res.statusText);
       const { html, info } = sheetHtml(await res.text(), name);
       $('#sheetBody').innerHTML = html; $('#sheetInfo').textContent = info;
-    } catch (e) { $('#sheetBody').innerHTML = `<div class="sh-more">Couldn't open ${esc(name)}: ${esc(e.message)}</div>`; $('#sheetInfo').textContent = ''; }
+    } catch (e) { $('#sheetBody').innerHTML = `<div class="sh-more">Could not open ${esc(name)}: ${esc(e.message)}</div>`; $('#sheetInfo').textContent = ''; }
   }
   $('#sheetClose').addEventListener('click', () => $('#sheetDlg').close());
   $('#sheetDlg').addEventListener('click', (e) => { if (e.target === $('#sheetDlg')) $('#sheetDlg').close(); });
@@ -3604,10 +3604,10 @@
     const main = $('#dcMain'); if (!main) return;
     const seq = ++docSeq, scroll = keepScroll ? main.scrollTop : 0;
     if (!d.watching) {
-      main.innerHTML = `<div class="dc-empty">The team isn't running, so its docs folder can't be read.<br>${state.host?.connected ? '<button type="button" class="tbtn pri" data-fixteam>Start the team</button>' : helperOff('the team can\'t be started')}</div>`; return;
+      main.innerHTML = `<div class="dc-empty">The team is not running, so its docs folder cannot be read.<br>${state.host?.connected ? '<button type="button" class="tbtn pri" data-fixteam>Start the team</button>' : helperOff('the team cannot be started')}</div>`; return;
     }
     if (d.listed === false) {
-      main.innerHTML = `<div class="dc-empty">This project's watcher doesn't list docs yet: it's running scripts from before the Docs view.<br>Run <code>tropa update</code> in the project folder: it refreshes the project's scripts and restarts the watcher.<br>The list appears here a few seconds later.</div>`; return;
+      main.innerHTML = `<div class="dc-empty">This project's watcher does not list docs yet: it is running scripts from before the Docs view.<br>Run <code>tropa update</code> in the project folder: it refreshes the project's scripts and restarts the watcher.<br>The list appears here a few seconds later.</div>`; return;
     }
     if (d.error && !d.tree?.length) { main.innerHTML = `<div class="dc-empty">${esc(d.error)}</div>`; return; }
     let p = state.docOpen[room];
@@ -3631,7 +3631,7 @@
       const res = await fetch(url);
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
       body = await res.text();
-    } catch (e) { if (seq === docSeq) main.innerHTML = bar + `<div class="dc-note err">Couldn't open ${esc(p)}: ${esc(e.message)}</div>`; return; }
+    } catch (e) { if (seq === docSeq) main.innerHTML = bar + `<div class="dc-note err">Could not open ${esc(p)}: ${esc(e.message)}</div>`; return; }
     if (seq !== docSeq) return;
     if (!DOC_MD.includes(ext)) {
       if (!DOC_TEXT.includes(ext) && /[\u0000-\u0008\u000e-\u001f]/.test(body.slice(0, 2000))) { main.innerHTML = bar + '<div class="dc-empty">Binary file: no preview. Use Download.</div>'; return; }
@@ -3651,7 +3651,7 @@
       if (h.startsWith('#')) { a.dataset.docAnchor = h.slice(1); return; }
       const t = resolveDocPath(p, h.split('#')[0]);
       if (t === null) { a.target = '_blank'; a.rel = 'noopener noreferrer'; return; }
-      if (docEntry(room, t)) { a.dataset.doc = t; a.href = '#'; } else { a.title = `${t} isn't in the docs folder`; a.removeAttribute('href'); }
+      if (docEntry(room, t)) { a.dataset.doc = t; a.href = '#'; } else { a.title = `${t} is not in the docs folder`; a.removeAttribute('href'); }
     });
     box.querySelectorAll('h1, h2, h3, h4').forEach((h) => { h.id = 'doc-' + h.textContent.trim().toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-'); });
     main.innerHTML = bar; main.appendChild(box); main.scrollTop = scroll;
@@ -3661,7 +3661,7 @@
     const codes = [...box.querySelectorAll('pre > code.language-mermaid')];
     if (!codes.length) return;
     try { await loadScript(MERMAID_URL, MERMAID_SRI); }
-    catch { codes.forEach((c) => c.parentElement.insertAdjacentHTML('beforebegin', '<div class="dc-note">Diagram shown as source: Mermaid couldn\'t be loaded from the internet.</div>')); return; }
+    catch { codes.forEach((c) => c.parentElement.insertAdjacentHTML('beforebegin', '<div class="dc-note">Diagram shown as source: Mermaid could not be loaded from the internet.</div>')); return; }
     if (seq !== docSeq) return;
     const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark');
     window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default', fontFamily: 'inherit' });
@@ -3694,7 +3694,7 @@
     const b = e.target.closest('[data-pausea]'); if (!b) return;
     e.preventDefault(); e.stopPropagation();
     const name = b.dataset.pausea, on = b.dataset.on === '1';
-    if (on && !confirm(`Pause ${name}?\n\nTropaAI stops typing into it: no messages, no nudges, no retries. Messages for it are kept and handed over when you resume it, and its open cards go to a teammate who can work.`)) return;
+    if (on && !confirm(`Pause ${name}?\n\nTropaAI stops typing into it: no messages, no nudges, no retries. TropaAI keeps its messages and gives them to it when you resume it. Its open cards go to a different agent.`)) return;
     b.disabled = true;
     try { await api(`/rooms/${encodeURIComponent(state.current)}/agents/${encodeURIComponent(name)}/pause`, { method: 'POST', body: { paused: on } }); }
     catch (err) { alertInline(err.message); }
@@ -3757,7 +3757,7 @@
       if (proj && !simple()) {
         const t = state.team[room];
         const rows = (t?.agents || []).map((n) => ({ n, p: t.panes?.[n], bg: bgTasks(t.panes?.[n]) })).filter((x) => x.bg);
-        const body = !t?.watching ? `<div class="rs-empty">The team isn't running.</div>`
+        const body = !t?.watching ? `<div class="rs-empty">The team is not running.</div>`
           : !rows.length ? `<div class="rs-empty">No agent is running a background task.</div>`
           : rows.map(({ n, p, bg }) => {
             const a = state.agents.find((x) => x.name.toLowerCase() === n.toLowerCase());
@@ -3779,7 +3779,7 @@
       if (proj) {
         const d = state.docs[room], docs = docsMentioned(room);
         html += sec('docs', 'Docs mentioned', docs.length || '', !d ? '<div class="rs-empty">Loading…</div>'
-          : d.watching === false && !d.tree?.length ? `<div class="rs-empty">The team isn't running, so the docs folder can't be read.</div>`
+          : d.watching === false && !d.tree?.length ? `<div class="rs-empty">The team is not running, so the docs folder cannot be read.</div>`
           : !docs.length ? `<div class="rs-empty">Files in <code>${esc(d.dir || 'docs')}/</code> mentioned in the chat show up here.</div>`
           : docs.map((e) => `<div class="rs-item ${e.exists ? '' : 'missing'}" ${e.exists ? `data-rs-doc="${esc(e.path)}" title="Open in Docs"` : `title="Not in ${esc(d.dir || 'docs')}/ yet"`}>
               <span class="ic">${e.exists ? (DOC_IMG.includes(docExt(e.path)) ? HICON.image : HICON.file) : HICON.clock}</span>
@@ -3825,7 +3825,7 @@
     try {
       await api(`/rooms/${encodeURIComponent(room)}/docs/dir`, { method: 'POST', body: { dir } });
       $('#dcDirForm')?.remove(); $('#dcDirErr')?.remove();
-      infoInline(`Docs folder → ${dir}/. The watcher switches over in a moment.`);
+      infoInline(`Docs folder → ${dir}/. The watcher uses it in a few seconds.`);
     } catch (e) { const err = $('#dcDirErr'); if (err) err.textContent = e.message; else alertInline(e.message); }
   }
   document.addEventListener('click', (e) => {
@@ -3858,7 +3858,7 @@
   const KEYS = {
     openrouter: { name: 'OpenRouter', env: 'OPENROUTER_API_KEY', get: 'https://openrouter.ai/settings/keys', ph: 'sk-or-v1-…',
       lead: 'One API key gives your agents hundreds of hosted models (Qwen, DeepSeek, GLM, Kimi, GPT and more). Then pick “Runs on → OpenRouter” for an agent.',
-      none: 'OpenRouter models won\'t work' },
+      none: 'OpenRouter models will not work' },
     gemini: { name: 'Gemini', env: 'GEMINI_API_KEY', get: 'https://aistudio.google.com/apikey', ph: 'AIza…',
       lead: 'For agents on Gemini CLI. Without a key they use your Google sign-in (free, with lower limits); with a key, their usage is billed to that key\'s Google project.',
       none: 'agents use your Google sign-in' },
@@ -3885,15 +3885,15 @@
     if (!$('#keyDlg').open) return;
     const k = KEYS[kd.prov], o = keyOf(kd.prov), proj = kd.project;
     $('#kdTitle').textContent = `${k.name} key${proj ? ` · ${proj}` : ''}`;
-    $('#kdLead').textContent = proj ? `A key only for project ${proj}'s agents. It's used instead of your global key; remove it to go back to the global one.` : k.lead;
+    $('#kdLead').textContent = proj ? `A key only for project ${proj}'s agents. It is used instead of your global key; remove it to go back to the global one.` : k.lead;
     $('#kdGet').href = k.get; $('#kdKey').placeholder = k.ph; $('#kdLabel').textContent = proj ? 'This project\'s API key' : 'API key';
     const own = proj && projKey(proj, kd.prov);
     $('#kdStatus').innerHTML = !h.connected
-      ? helperOff('the key can\'t be saved from here')
+      ? helperOff('the key cannot be saved from here')
       : proj ? keyUse(kd.prov, proj).html + (own ? '' : '. Paste a key below to give this project its own.')
       : o.ready ? `<span class="ok">✓ Connected</span> · key <code>${esc(o.masked || 'set')}</code>, ${SRC[o.source] ? SRC[o.source](kd.prov) : 'set'}${kd.prov === 'openrouter' && orModels('claude').length ? ` · <b>${orModels('claude').length}</b> models with tools` : ''}${o.error ? `<br><span class="bad">${esc(o.error)}</span>` : ''}${o.source === 'env' ? `<br><span class="mut">${k.env} takes priority over a key saved here (a project's own key still wins).</span>` : ''}`
       : `Not set up yet${kd.prov === 'gemini' ? ': Gemini CLI agents use your Google sign-in' : ''}. Paste a key below.`;
-    $('#kdNote').innerHTML = `TropaAI checks the key with ${k.name}, then saves it on this computer in <code>~/.config/tropa/${proj ? `keys/${esc(proj)}/` : ''}${kd.prov}.key</code>, readable only by you and outside every project folder. The chat server passes it to the host helper and doesn't keep it. Running agents pick it up when they restart.`;
+    $('#kdNote').innerHTML = `TropaAI checks the key with ${k.name}, then saves it on this computer in <code>~/.config/tropa/${proj ? `keys/${esc(proj)}/` : ''}${kd.prov}.key</code>, readable only by you and outside every project folder. The chat server passes it to the host helper and does not keep it. Running agents pick it up when they restart.`;
     $('#kdRemove').hidden = !(h.connected && (proj ? own : o.ready && o.source === 'file'));
     $('#kdSave').textContent = (proj ? own : o.ready && o.source !== 'env') ? 'Replace key' : 'Save key';
     $('#kdSave').disabled = !h.connected; $('#kdKey').disabled = !h.connected;
@@ -3911,7 +3911,7 @@
     const was = $('#kdSave').textContent; if (label) $('#kdSave').textContent = label;
     try {
       const r = await api(`/host/keys/${kd.prov}`, { method: 'POST', body: { ...body, ...(kd.project ? { project: kd.project } : {}) } });
-      if (!r.ok) { $('#kdErr').textContent = r.error || 'That didn\'t work.'; return false; }
+      if (!r.ok) { $('#kdErr').textContent = r.error || 'That did not work.'; return false; }
       $('#kdKey').value = '';
       try { state.host = await api('/host'); } catch {}
       fillModelLists(); renderKeys(); renderProjectKeys(); if ($('#projDlg').open) renderNpKeys();
@@ -3964,7 +3964,7 @@
   $('#pkRows').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-pk-restart]'); if (!b) return;
     const room = state.current, who = agentsUsing(b.dataset.pkRestart, room);
-    if (!who.length || !confirm(`Restart ${who.map((n) => '@' + n).join(', ')}? They resume their conversations; anything mid-step is cut off.`)) return;
+    if (!who.length || !confirm(`Restart ${who.map((n) => '@' + n).join(', ')}? They continue their conversations. This stops their current work.`)) return;
     b.disabled = true; $('#pkErr').textContent = '';
     for (const n of who) {
       try { await api(`/rooms/${encodeURIComponent(room)}/agents/${encodeURIComponent(n)}/restart`, { method: 'POST', body: {} }); }
@@ -4017,7 +4017,7 @@
     const da = e.target.closest('#qDismissAll');
     if (da) {
       const n = openQs(state.current).length;
-      if (!confirm(`Dismiss all ${n} open questions in this project? They close without an answer, and the agents aren't told.`)) return;
+      if (!confirm(`Dismiss all ${n} open questions in this project? They close without an answer, and the agents are not told.`)) return;
       da.disabled = true;
       api(`/rooms/${encodeURIComponent(state.current)}/questions/dismiss`, { method: 'POST', body: {} })
         .then((r) => infoInline(`Dismissed ${r.dismissed} question${r.dismissed === 1 ? '' : 's'}.`)).catch((err) => { alertInline(err.message); da.disabled = false; });
@@ -4055,7 +4055,7 @@
         text = `<b>@${esc(it.agent)}</b>${it.task_id ? ` <span class="mut">· #${it.task_id}</span>` : ''}<div class="d">Waiting ${agoShort(it.since)} on an approval${it.detail ? `: <code>${esc(it.detail.slice(0, 160))}</code>` : ''}</div>`;
         acts = `<button class="tbtn" data-approve="${esc(it.agent)}" data-act="yes">Approve</button><button class="tbtn" data-approve="${esc(it.agent)}" data-act="always">Always</button><button class="tbtn warn" data-approve="${esc(it.agent)}" data-act="no">Deny</button>`;
       } else if (it.kind === 'stalled') {
-        text = `${task} <span class="mut">· @${esc(it.agent)}</span><div class="d">In Doing for ${agoShort(it.started)}; ${esc(it.agent)}'s screen hasn't changed for ${agoShort(it.since)}.${it.unblocks?.length ? ` It blocks ${it.unblocks.map((n) => '#' + n).join(', ')}.` : ''}</div>`;
+        text = `${task} <span class="mut">· @${esc(it.agent)}</span><div class="d">In Doing for ${agoShort(it.started)}; ${esc(it.agent)}'s screen has not changed for ${agoShort(it.since)}.${it.unblocks?.length ? ` It blocks ${it.unblocks.map((n) => '#' + n).join(', ')}.` : ''}</div>`;
         acts = wake(it.agent, `#${it.task_id} "${it.title}" has been quiet in Doing for ${agoShort(it.since)}: post a one-line status, or say what blocks you.`, `Wake ${it.agent}`) + `<button type="button" class="tbtn" data-seecard="${esc(it.agent)}">See screen</button>` + snooze;
       } else if (it.kind === 'review') {
         text = `${task} <span class="mut">· waiting for ${it.agent ? '@' + esc(it.agent) : 'a reviewer'}</span><div class="d">Handed off for review ${agoShort(it.since)} ago${it.owner ? ` by @${esc(it.owner)}` : ''}.</div>`;
@@ -4122,7 +4122,7 @@
   function renderPalNote() {
     const el = $('#palNote'); if (!el) return;
     const dark = document.documentElement.dataset.theme === 'dark' || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-    el.textContent = dark ? '' : 'You are in light mode now: these colours show when TropaAI is dark (the moon button at the bottom of the sidebar).';
+    el.textContent = dark ? '' : 'You are in light mode. These colors show in dark mode. The moon button at the bottom of the sidebar changes the mode.';
   }
   applyPalette(localGet('airc.palette') || 'moss');
   document.addEventListener('change', (e) => { if (e.target.name === 'palette') setPalette(e.target.value); });
@@ -4144,7 +4144,7 @@
     { name: 'read', desc: 'Read aloud: /read (last message) · /read 5 (last 5) · /read #37', run: (args) => readCommand(args[0]) },
     { name: 'stop', desc: 'Stop reading aloud', run: () => { ttsStop(); infoInline('Stopped reading.'); } },
     { name: 'tts', desc: 'Show which voice engine reads aloud · /tts kokoro · /tts mac', run: (args) => ttsCommand(args[0]) },
-    { name: 'palette', desc: 'Dark mode colours: /palette graphite · ink · ember · plum · moss · oled', run: (args) => { const p = String(args[0] || '').toLowerCase().replace('black', 'oled'); if (!PALETTES.includes(p)) { infoInline('Use /palette graphite, ink, ember, plum, moss or oled (or Settings → Dark mode colours).'); return; } setPalette(p); infoInline(`Dark mode colours: ${p}.`); } },
+    { name: 'palette', desc: 'Dark mode colors: /palette graphite · ink · ember · plum · moss · oled', run: (args) => { const p = String(args[0] || '').toLowerCase().replace('black', 'oled'); if (!PALETTES.includes(p)) { infoInline('Use /palette graphite, ink, ember, plum, moss or oled (or Settings → Dark mode colors).'); return; } setPalette(p); infoInline(`Dark mode colors: ${p}.`); } },
     { name: 'theme', desc: 'Colour theme: /theme light · dark · auto', run: (args) => setTheme(args[0] || 'next') },
     { name: 'lead', desc: 'Pass the lead: /lead @agent (add "today" to give it back at midnight)', run: (args) => {
       const who = (args.find((a) => /^@?[\w.-]+$/.test(a) && !/^today$/i.test(a)) || '').replace(/^@/, '');
@@ -4195,8 +4195,8 @@
     el.innerHTML = `<div class="sk-top"><h3>Skills · ${esc(roomLabel(state.current))}</h3>
         ${v.editable ? '<button type="button" class="tbtn" data-sk="import" title="Use a SKILL.md file you already have">Import SKILL.md</button><button type="button" class="tbtn pri" data-sk="new">＋ New skill</button>' : ''}
         <button type="button" class="tbtn" data-sk="close" aria-label="Close">✕</button></div>
-      <p class="sk-lead">A skill is a how-to your agents load when a task matches its description: a checklist, a house style, the steps for a recurring job. Keep each one short and specific. They live in the project's <code>.agents/skills/</code> folder.</p>
-      ${!v.watching ? '<div class="sk-note">The team isn\'t running. Start it to see and change its skills.</div>' : !v.editable ? '<div class="sk-note">This project\'s watcher is older than the Skills panel. Run <code>tropa update</code> in the project folder (or restart the team) to edit skills here.</div>' : ''}
+      <p class="sk-lead">A skill is a short guide, for example a checklist or the steps for a regular job. An agent loads a skill when a task matches its description. Keep each skill short and specific. Skills are in the project's <code>.agents/skills/</code> folder.</p>
+      ${!v.watching ? '<div class="sk-note">The team is not running. Start it to see and change its skills.</div>' : !v.editable ? '<div class="sk-note">This project\'s watcher is older than the Skills panel. Run <code>tropa update</code> in the project folder (or restart the team) to edit skills here.</div>' : ''}
       ${list.length ? list.map((x) => `<div class="sk-row"><div class="sk-main"><b>${esc(x.name)}</b><span class="sk-for">for ${esc(skillWho(x.roles, v.agents))}</span>${x.managed ? '<span class="sk-tag" title="Comes with tropa">built-in</span>' : ''}
           <div class="sk-d">${esc(x.description || '')}</div></div>
           <div class="sk-acts">${v.editable ? `<button type="button" class="tbtn" data-sk-edit="${esc(x.dir)}">Edit</button><button type="button" class="tbtn" data-sk-rm="${esc(x.dir)}">Remove</button>` : ''}</div></div>`).join('')
@@ -4209,7 +4209,7 @@
     const on = (r) => (e.roles || []).some((x) => x.toLowerCase() === r.toLowerCase());
     const named = { lead: 'the lead', dev: 'all developers', qa: 'all QA' };
     $('#skillsBody').innerHTML = `<div class="sk-top"><h3>${e.create ? 'New skill' : `Edit <code>${esc(e.name)}</code>`}</h3><button type="button" class="tbtn" data-sk="back">← All skills</button></div>
-      ${e.create ? `<label class="f" for="skName">Name <small>lowercase words joined by hyphens; it's also its /command</small></label><input type="text" id="skName" value="${esc(e.name)}" placeholder="weekly-report" spellcheck="false" autocomplete="off">` : ''}
+      ${e.create ? `<label class="f" for="skName">Name <small>lowercase words joined by hyphens; it is also its /command</small></label><input type="text" id="skName" value="${esc(e.name)}" placeholder="weekly-report" spellcheck="false" autocomplete="off">` : ''}
       <label class="f" for="skDesc">When should they use it? <small>agents read this to decide; say what it does and when</small></label>
       <textarea id="skDesc" rows="2" placeholder="Writes the Friday status report for the client. Use when asked for a weekly report or a status update.">${esc(e.description)}</textarea>
       <label class="f">Who gets it</label>
@@ -4267,7 +4267,7 @@
         const ed2 = sk.edit, err = (t) => { $('#skErr').textContent = t; };
         const name = ed2.create ? skillSlug(ed2.name) : ed2.name;
         if (!name) return err('Give the skill a name, e.g. weekly-report.');
-        if (ed2.create && v.skills.some((x) => x.dir === name)) return err(`There's already a skill named ${name}.`);
+        if (ed2.create && v.skills.some((x) => x.dir === name)) return err(`There is already a skill named ${name}.`);
         if (!ed2.description.trim()) return err('Say when the agents should use it.');
         if (!ed2.body.trim()) return err('Write the instructions.');
         if (!ed2.roles?.length) return err('Pick who gets it, or Everyone.');
@@ -4318,7 +4318,7 @@
       const cmd = '/' + text.match(SLASH_RE)[2];
       const bits = [];
       if (r.sent.length) bits.push(`${cmd} sent to ${r.sent.join(', ')}; the answer shows up here.`);
-      if (r.as_message.length) bits.push(`${r.as_message.join(', ')} ${r.as_message.length > 1 ? "don't" : "doesn't"} have ${cmd}, so ${r.as_message.length > 1 ? 'they' : 'it'} got it as a message.`);
+      if (r.as_message.length) bits.push(`${r.as_message.join(', ')} ${r.as_message.length > 1 ? "do not" : "does not"} have ${cmd}, so ${r.as_message.length > 1 ? 'they' : 'it'} got it as a message.`);
       if (r.skipped.length) bits.push(`${r.skipped.join(', ')} ${r.skipped.length > 1 ? 'are' : 'is'} waiting for your approval, so not sent there.`);
       infoInline(bits.join(' '));
     } catch (e) { alertInline(e.message); }
@@ -4437,7 +4437,7 @@
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-copy-code]'); if (!b) return;
     const code = b.parentElement.querySelector('code')?.textContent ?? '';
-    if (!(await copyText(code))) { alertInline("Couldn't copy: select the text and copy it instead."); return; }
+    if (!(await copyText(code))) { alertInline("Could not copy: select the text and copy it instead."); return; }
     b.innerHTML = CHECK_SVG; b.classList.add('done'); b.title = 'Copied';
     clearTimeout(b._t); b._t = setTimeout(() => { b.innerHTML = COPY_SVG; b.classList.remove('done'); b.title = 'Copy'; }, 1400);
   });
@@ -4490,7 +4490,7 @@
   const cleanHuman = (v) => String(v || '').trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 30);
   function helloPreview() {
     const n = cleanHuman($('#helloName').value);
-    $('#helloPrev').innerHTML = n ? `Your agents will write: “Done, <b>@${esc(n)}</b>: here's the plan.”` : '';
+    $('#helloPrev').innerHTML = n ? `Your agents will write: “Done, <b>@${esc(n)}</b>: here is the plan.”` : '';
     $('#helloErr').textContent = '';
   }
   function openHello(then) {
@@ -4607,9 +4607,18 @@
       catch (err) { rm.textContent = 'Failed'; rm.disabled = false; alertInline(err.message); }
       return;
     }
+    const ra = e.target.closest('[data-restartall]');
+    if (ra) {
+      const n = (state.team[state.current]?.agents || []).length;
+      if (!confirm(`Restart all ${n} agents? Each agent restarts with the team's current settings and continues its conversation. This stops the work that they do now.`)) return;
+      ra.disabled = true;
+      try { await api(`/rooms/${encodeURIComponent(state.current)}/restart`, { method: 'POST', body: {} }); ra.textContent = '↻ Restarting'; }
+      catch (err) { ra.textContent = 'Failed'; alertInline(err.message); }
+      setTimeout(() => { ra.textContent = 'Restart all'; ra.disabled = false; }, 5000); return;
+    }
     const rs = e.target.closest('[data-restart]');
     if (rs) {
-      if (!confirm(`Restart ${rs.dataset.restart}? Its CLI is stopped and started again (it picks up its conversation where it left off). Anything it's doing right now is cut off.`)) return;
+      if (!confirm(`Restart ${rs.dataset.restart}? It restarts and continues its conversation. This stops its current work.`)) return;
       rs.disabled = true;
       try { await api(`/rooms/${encodeURIComponent(state.current)}/agents/${encodeURIComponent(rs.dataset.restart)}/restart`, { method: 'POST', body: {} }); rs.textContent = '↻ Restarting'; }
       catch (err) { rs.textContent = 'Failed'; alertInline(err.message); }
@@ -4628,7 +4637,7 @@
     const sa2 = e.target.closest('[data-setapprove]');
     if (sa2) {
       const on = sa2.dataset.setapprove === 'on';
-      if (on && !confirm('Turn on auto-approve for this team?\n\nAgents will run commands, edit files and use tools without asking. The secret scan on commits and the guardrail rules stay on, but nothing waits for your OK.\n\nRestart the agents (tropa panel → 3) so their CLIs start in no-prompt mode; until then the watcher presses "yes" on prompts for you.')) return;
+      if (on && !confirm('Turn on auto-approve for this team?\n\nAgents will run commands, edit files and use tools without asking. The secret scan on commits and the guardrail rules stay on, but nothing waits for your OK.\n\nClick Restart all afterwards so their CLIs start in no-prompt mode; until then the watcher presses "yes" on prompts for you.')) return;
       patchWake({ auto_approve: on }); return;
     }
     const t = e.target.closest('[data-room],[data-read],[data-reply],[data-copy],[data-del],[data-jump],[data-del-agent],[data-edit-agent],#older,#cancelReply');
@@ -4665,7 +4674,7 @@
   // agent editor
   let editing = null;
   function srcText(src, field) {
-    if (src === 'manual') return 'Set by you · agents won\'t overwrite it (clear to let them)';
+    if (src === 'manual') return 'Set by you · agents will not overwrite it (clear to let them)';
     if (src === 'agent') return 'Reported by the agent';
     if (src === 'client') return 'Detected from the agent\'s app';
     return field === 'model' ? 'Not reported yet — fills in when the agent registers with it' : 'Not detected yet';
@@ -4702,7 +4711,7 @@
     const pz = room && pausedAg(room, a.name);
     $('#agActs').innerHTML = !room ? '' : `${pz ? `<button type="button" class="tbtn pri" data-agact="resume" title="Put it back to work: it gets the messages that came in meanwhile">Resume</button>` : `<button type="button" class="tbtn" data-agact="wake" title="Tell ${esc(a.name)} to read the room now">Wake</button>
       <button type="button" class="tbtn" data-agact="pause" title="Take it off work for now (e.g. out of credits): nothing is typed into it until you resume it">Pause</button>`}
-      <button type="button" class="tbtn" data-agact="restart" title="Stop and start its CLI again; it picks up its conversation">Restart</button>
+      <button type="button" class="tbtn" data-agact="restart" title="Restart its CLI. It continues its conversation.">Restart</button>
       ${here ? `<button type="button" class="tbtn" data-agact="clone" title="Add a copy: same CLI, model, role and instructions under a new name">Clone</button>` : ''}
       ${here && !lead ? `<button type="button" class="tbtn" data-agact="lead">Make lead</button>` : ''}
       ${here ? '' : `<span class="mut">Open ${esc(a.project)} to clone it.</span>`}`;
@@ -4727,9 +4736,9 @@
     const row = (label, hint, ctl, cls = /class="seg"|<select/.test(ctl) ? 'wide' : '') => `<div class="orow ${cls}"><div class="ol">${label}${hint ? `<small>${hint}</small>` : ''}</div>${ctl}</div>`;
     const auto = 'auto_approve' in d ? String(d.auto_approve) : '';
     let html = `<h4 id="agOptsH">Settings <span class="mut">${esc(CLI_NAME[tool] || tool || 'its CLI')}</span></h4>`
-      + row('Permission prompts', auto === 'true' ? 'Runs commands and edits without asking.' : auto === 'false' ? 'Asks before commands and edits; the question comes to the chat.' : `Same as the team: ${teamAuto ? "doesn't ask" : 'asks'}.`,
-        seg('auto_approve', [['', 'Team'], ['false', 'Ask'], ['true', "Don't ask"]], auto))
-      + row('Keep its conversation on restart', d.resume === false ? 'Starts fresh every time it restarts.' : 'Picks up where it left off.', sw('resume', d.resume !== false, 'Keep its conversation on restart'));
+      + row('Permission prompts', auto === 'true' ? 'Runs commands and edits without asking.' : auto === 'false' ? 'Asks before commands and edits; the question comes to the chat.' : `Same as the team: ${teamAuto ? "does not ask" : 'asks'}.`,
+        seg('auto_approve', [['', 'Team'], ['false', 'Ask'], ['true', "Do not ask"]], auto))
+      + row('Keep its conversation on restart', d.resume === false ? 'Starts fresh every time it restarts.' : 'Continues its conversation.', sw('resume', d.resume !== false, 'Keep its conversation on restart'));
     if (tool === 'claude') {
       const models = modelEntries('claude').filter((m) => !/^(ollama|openrouter)\//.test(m.id));
       const fb = d.fallback || '';
@@ -4737,10 +4746,10 @@
         + row('Backup model', 'Used when its model is busy or unavailable.', `<select data-aopt="fallback" aria-label="Backup model"><option value="">None</option>${[...new Set([fb, ...models.map((m) => m.id)].filter(Boolean))].map((m) => `<option value="${esc(m)}"${m === fb ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`)
         + row('Claude in Chrome', 'Lets it use your Chrome browser. Needs the Claude in Chrome extension.', sw('chrome', d.chrome, 'Claude in Chrome'));
     }
-    if (tool === 'codex') html += row('Read only', d.sandbox === 'read-only' ? "Can read the project but can't change files." : 'Can edit files in the project.', sw('sandbox', d.sandbox === 'read-only', 'Read only'));
+    if (tool === 'codex') html += row('Read only', d.sandbox === 'read-only' ? "Can read the project but cannot change files." : 'Can edit files in the project.', sw('sandbox', d.sandbox === 'read-only', 'Read only'));
     const dirty = JSON.stringify(cleanOpts(d)) !== JSON.stringify(cleanOpts(agOpts.saved));
     const pend = t.profiles?.[name]?.pending && !dirty;
-    html += `<div class="ofoot"><span id="agOptsNote">${dirty ? 'Saving restarts it once it\'s idle; its conversation carries on.' : pend ? 'Saved. These apply once it\'s idle.' : 'These apply only to this agent.'}</span><button type="button" class="tbtn pri" id="agOptsSave" ${dirty ? '' : 'disabled'}>Apply</button></div>`;
+    html += `<div class="ofoot"><span id="agOptsNote">${dirty ? 'Apply restarts it when it is idle. It continues its conversation.' : pend ? 'Saved. These apply once it is idle.' : 'These apply only to this agent.'}</span><button type="button" class="tbtn pri" id="agOptsSave" ${dirty ? '' : 'disabled'}>Apply</button></div>`;
     box.innerHTML = html; box.hidden = false;
   }
   function refreshAgentOpts(room) {   // the watcher reported new settings: show them, unless you're in the middle of changing them
@@ -4766,7 +4775,7 @@
         const r = await api(`/rooms/${encodeURIComponent(agOpts.room)}/agents/${encodeURIComponent(agOpts.name)}/options`, { method: 'POST', body: { options: cleanOpts(agOpts.draft) } });
         agOpts.saved = { ...r.options }; agOpts.draft = { ...r.options };
         renderAgentOpts(agOpts.room, agOpts.name, true);
-        $('#agOptsNote').innerHTML = '<span class="ok">Saved.</span> It restarts with these once it\'s idle; the chat says when.';
+        $('#agOptsNote').innerHTML = '<span class="ok">Saved.</span> It restarts with these once it is idle; the chat says when.';
       } catch (err) { $('#agErr').textContent = err.message; btn.disabled = false; }
     }
   });
@@ -4781,7 +4790,7 @@
     $('#agErr').textContent = '';
     if (act === 'clone') { $('#agentDlg').close(); openAddAgent({ clone: name }); return; }
     if (act === 'lead') { $('#agentDlg').close(); openLeadDlg(name); return; }
-    if (act === 'restart' && !confirm(`Restart ${name}? Its CLI is stopped and started again (it picks up its conversation where it left off). Anything it's doing right now is cut off.`)) return;
+    if (act === 'restart' && !confirm(`Restart ${name}? It restarts and continues its conversation. This stops its current work.`)) return;
     b.disabled = true;
     try {
       if (act === 'wake') { const r = await api(`/rooms/${room}/wake`, { method: 'POST', body: { agents: [name] } }); b.textContent = r.woke?.length ? '✓ Woken' : 'Not woken'; }
@@ -4915,9 +4924,9 @@
   // words with a button: the chat server starts it when it can (not in Docker), else the keeper brings it back.
   function helperOff(what) {
     const can = state.host?.can_start;
-    return `<span class="helper-off" data-helper-off>TropaAI's helper on this computer isn't running, so ${what}. ` +
+    return `<span class="helper-off" data-helper-off>TropaAI's helper on this computer is not running, so ${what}. ` +
       (can ? `<button type="button" class="tbtn pri" data-starthost>Start the helper</button>`
-        : `It comes back by itself within a minute when TropaAI is set to keep running. If it doesn't, open TropaAI with its shortcut (or run <code>tropa start</code> once).`) + '</span>';
+        : `It starts again automatically in less than a minute when TropaAI is set to keep running. If it does not, open TropaAI with its shortcut (or run <code>tropa start</code> once).`) + '</span>';
   }
   function renderHelperNotes() {   // re-render what showed the helper as off (or on)
     if (state.view === 'team' && !$('#team').hidden) renderTeam();
@@ -4930,7 +4939,7 @@
     try {
       await api('/host/start', { method: 'POST', body: {} });
       for (let i = 0; i < 20 && !state.host?.connected; i++) { await new Promise((r) => setTimeout(r, 1500)); try { state.host = await api('/host'); } catch {} }
-      if (state.host?.connected) { infoInline('The helper is running.'); renderHelperNotes(); } else { b.disabled = false; b.textContent = 'Start the helper'; alertInline("The helper didn't come up. Run tropa start once on this computer."); }
+      if (state.host?.connected) { infoInline('The helper is running.'); renderHelperNotes(); } else { b.disabled = false; b.textContent = 'Start the helper'; alertInline("The helper did not come up. Run tropa start once on this computer."); }
     } catch (err) { b.disabled = false; b.textContent = 'Start the helper'; alertInline(err.message); }
   });
   // every project room keeps at least one agent, its lead orchestrator (teams/lead.md, sent by the host helper)
@@ -4948,7 +4957,7 @@
         : `✓ Host helper connected — the project is created in <code>${esc($('#npBase').textContent)}</code> on ${esc(where)}.`;
     } else {
       el.className = 'np-host off';
-      el.innerHTML = helperOff('the project can\'t be created yet');
+      el.innerHTML = helperOff('the project cannot be created yet');
     }
     $('#npCreate').disabled = !h.connected;
   }
@@ -5214,7 +5223,7 @@
         ? `<label class="chk" title="${esc(p.hint || '')}"><input type="checkbox" data-tool-param="${esc(c.id)}" data-key="${esc(p.key)}" ${t.params[p.key] ? 'checked' : ''}> ${esc(p.label)}</label>`
         : `<label title="${esc(p.hint || '')}">${esc(p.label)}<input type="text" data-tool-param="${esc(c.id)}" data-key="${esc(p.key)}" value="${esc(t.params[p.key] ?? '')}" placeholder="${esc(p.hint || '')}" spellcheck="false"></label>`).join('');
       const auth = c.token_set ? `✓ uses <code>$${esc(c.token_env)}</code> from the host's environment` :
-        `Agents sign in once through the browser, in their tmux window (they'll ask you).${c.token_env ? ` Or export <code>${esc(c.token_env)}</code> before <code>tropa server up</code> to skip that.` : ''}`;
+        `Agents sign in once through the browser, in their tmux window (they will ask you).${c.token_env ? ` Or export <code>${esc(c.token_env)}</code> before <code>tropa server up</code> to skip that.` : ''}`;
       return `<div class="np-tool ${t.on ? 'on' : ''}"><label><input type="checkbox" data-tool="${esc(c.id)}" ${t.on ? 'checked' : ''}><b>${esc(c.name)}</b>
           <span class="sum">${esc(c.summary)}</span>${c.docs ? ` <a class="linkbtn" style="margin-left:auto" href="${esc(c.docs)}" target="_blank" rel="noopener">docs</a>` : ''}</label>
         ${t.on ? `<div class="opts">${who}${params}<div class="auth">${auth}</div></div>` : ''}</div>`;
@@ -5315,7 +5324,7 @@
     $('#npBrowse').hidden = !state.host?.picker;
     const bl = state.host?.blocked || [];   // macOS privacy protection kept the search out of these
     $('#npBlocked').hidden = !bl.length;
-    $('#npBlocked').innerHTML = bl.length ? `macOS didn't let TropaAI look in ${esc(bl.join(', '))}, so projects there aren't listed. Use <b>Browse…</b>, or allow access in <b>System Settings → Privacy &amp; Security → Files &amp; Folders</b> for the app you started TropaAI from (usually Terminal), then restart it.` : '';
+    $('#npBlocked').innerHTML = bl.length ? `macOS did not let TropaAI look in ${esc(bl.join(', '))}, so projects there are not listed. Use <b>Browse…</b>, or allow access in <b>System Settings → Privacy &amp; Security → Files &amp; Folders</b> for the app you started TropaAI from (usually Terminal), then restart it.` : '';
   }
   $('#npWhere').addEventListener('click', async () => {
     const b = $('#npWhere'), label = b.textContent;
@@ -5341,7 +5350,7 @@
         const home = state.host?.home;
         $('#npPath').value = home && r.path.startsWith(home + '/') ? '~' + r.path.slice(home.length) : r.path;
         if (!$('#npName').dataset.touched) $('#npName').value = baseName(r.path);
-      } else if (!r.cancelled) $('#npErr').textContent = r.error || "Couldn't open the folder window.";
+      } else if (!r.cancelled) $('#npErr').textContent = r.error || "Could not open the folder window.";
     } catch (e) { $('#npErr').textContent = e.message; }
     finally { b.disabled = false; b.textContent = label; }
   });
@@ -5356,7 +5365,7 @@
   async function pickParent() {   // the computer's own folder window; the chosen place, or null if cancelled
     const r = await api('/host/pick-folder', { method: 'POST', body: { purpose: 'parent' } });
     if (r.ok && r.path) return tildePath(r.path);
-    if (!r.cancelled) throw new Error(r.error || "Couldn't open the folder window.");
+    if (!r.cancelled) throw new Error(r.error || "Could not open the folder window.");
     return null;
   }
   function applyMode() {
@@ -5366,7 +5375,7 @@
     const noGit = state.host?.connected && !state.host?.git;
     $('#npGit').disabled = !!noGit; if (noGit) $('#npGit').checked = false;
     $('#npGitRow').querySelector('small').innerHTML = noGit
-      ? `git isn't installed on the host machine, so the team can't use branches/worktrees. Install it: <code>${esc(state.host.git_hint || 'https://git-scm.com/downloads')}</code>, then restart the host helper (<code>tropa host stop && tropa host start</code>).`
+      ? `git is not installed on the host machine, so the team cannot use branches/worktrees. Install it: <code>${esc(state.host.git_hint || 'https://git-scm.com/downloads')}</code>, then restart the host helper (<code>tropa host stop && tropa host start</code>).`
       : 'developers then work on their own branches/worktrees; the lead reviews, QA tests, the lead merges';
     $('#npBriefHint').textContent = ex ? 'saved as docs/SPEC.md (or docs/BRIEF.md if a spec already exists) · optional' : 'saved as docs/SPEC.md · markdown';
     $('#npCreate').textContent = ex ? 'Add team' : 'Create project';
@@ -5451,7 +5460,7 @@
     const projRows = d.projects.map((p) => `<tr><td><a data-uproject="${esc(p.project)}">${esc(p.project)}</a></td><td class="n">${fmtTok(p.tokens)}</td><td class="n">${p.turns.toLocaleString()}</td><td class="n">${fmtUsd(p.cost)}</td></tr>`).join('');
     const none = !d.agents.length && !T.messages;
     $('#usage').innerHTML = `
-      ${d.collecting ? '' : `<div class="u-warn">Usage comes from the host helper, which reads the Claude Code, Codex, OpenCode, Qwen and Gemini CLI logs on your machine. ${state.host?.connected ? 'This host helper is too old to report it: update tropa and restart it (<code>tropa host stop && tropa host start</code>).' : 'Start it with <code>tropa host start</code>.'}</div>`}
+      ${d.collecting ? '' : `<div class="u-warn">The host helper gets the usage from the CLI logs on your computer. ${state.host?.connected ? 'This host helper is too old to report it: update tropa and restart it (<code>tropa host stop && tropa host start</code>).' : 'Start it with <code>tropa host start</code>.'}</div>`}
       <div class="u-top">${seg('data-urange', state.usage.range, [[7, '7 days'], [30, '30 days'], [90, '90 days'], [365, '1 year']])}
         <span class="u-note">${d.updated_at ? `updated ${fmtTime(d.updated_at)}` : ''}</span></div>
       <div class="kpis">${kpi('Tokens', fmtTok(T.tokens), `${fmtTok(T.input + T.cache_write)} in · ${fmtTok(T.cache_read)} cached · ${fmtTok(T.output)} out`)}
@@ -5464,7 +5473,7 @@
         <div class="u-card"><h4>By model</h4><table class="ut"><thead><tr><th>Model</th><th class="n">Tokens</th><th class="n">Cost</th></tr></thead><tbody>${modelRows || '<tr><td colspan="3" class="sub">—</td></tr>'}</tbody></table>
           ${all && projRows ? `<h4 style="margin-top:16px">By project</h4><table class="ut"><thead><tr><th>Project</th><th class="n">Tokens</th><th class="n">Turns</th><th class="n">Cost</th></tr></thead><tbody>${projRows}</tbody></table>` : ''}</div>
       </div>`}
-      <div class="u-foot">Cost is <b>API-equivalent</b>: tokens × list prices${d.prices_as_of ? ` (as of ${esc(d.prices_as_of)})` : ''}. Subscription plans (Claude Pro/Max, ChatGPT, Qwen OAuth) and Gemini's free Google sign-in don't bill per token, so this is what the same work would cost on the API. Prices live in tropa's <code>host/prices.json</code>; add or override models in <code>~/.tropa/prices.json</code>.
+      <div class="u-foot">Cost is <b>API-equivalent</b>: tokens × list prices${d.prices_as_of ? ` (as of ${esc(d.prices_as_of)})` : ''}. Subscription plans and Gemini's free Google sign-in do not bill per token. This cost is what the same work costs on the API. Prices live in tropa's <code>host/prices.json</code>; add or override models in <code>~/.tropa/prices.json</code>.
         Counted from each CLI's own logs on your machine (only sessions tropa started); prompts and code never leave it. Days are in ${esc(d.tz || 'local time')}.</div>`;
     const hw = $('#usage .hm-wrap'); if (hw) hw.scrollLeft = hw.scrollWidth;   // newest weeks in view on small screens
   }
@@ -5645,11 +5654,11 @@
       <marker id="fwAd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fw-ah dep"/></marker></defs>${paths.join('')}</svg>${parts.join('')}</div>`;
   }
   function flowHtml(list) {
-    if (!list.length) return '<div class="u-empty">No tasks yet. When the lead plans your request, each assignment shows here: who asked whom, what for, and the result they expect.</div>';
+    if (!list.length) return '<div class="u-empty">No tasks yet. When the lead plans your request, each task shows here. You see who asked whom, for what, and the expected result.</div>';
     const showDone = localGet('airc.flowDone') === '1';
     const lead = String(state.team[state.current]?.settings?.lead || '');
     const gs = flowGroups(list, showDone);
-    return `<div class="fl-bar"><span class="mut">Read left to right: who asked, what they asked and of whom, the result they expect, and who checks it. Click a box for the task.</span><span class="sp"></span>
+    return `<div class="fl-bar"><span class="mut">Read from left to right: who asked, the request, the agent, the expected result and who checks it. Click a box to open the task.</span><span class="sp"></span>
         <label class="mut">Show <select id="flShow"><option value="open" ${showDone ? '' : 'selected'}>Open requests</option><option value="all" ${showDone ? 'selected' : ''}>All, with finished</option></select></label>
         <a class="tbtn" href="/api/rooms/${encodeURIComponent(state.current)}/plan.md" target="_blank" rel="noopener" title="The plan as a Mermaid chart; the watcher keeps docs/PLAN.md in step">PLAN.md</a></div>
       <div class="fl-wrap fw-wrap">${gs.length ? gs.map((g) => flowGroupHtml(g, lead)).join('<hr class="fw-sep">') : '<div class="u-empty">Every request is finished. Show “All, with finished” to see them.</div>'}</div>
@@ -5701,7 +5710,7 @@
     const me = byId.get(td.id) || td.task || {};
     $('#tdDeps').innerHTML = td.deps.map((d) => { const x = byId.get(d.id);
       return `<span class="dchip k-${d.kind}"><span>#${d.id} ${esc(x ? x.title : '(deleted)')} <small>${esc(x ? TK_LABEL[x.status] || x.status : '')}</small></span>
-        <button type="button" class="lnk" data-depkind="${d.id}" title="Switch between waiting until it's done and needing only its contract">${d.kind === 'contract' ? 'contract only' : 'until done'}</button>
+        <button type="button" class="lnk" data-depkind="${d.id}" title="Switch between waiting until it is done and needing only its contract">${d.kind === 'contract' ? 'contract only' : 'until done'}</button>
         <button type="button" class="x" data-depdel="${d.id}" aria-label="Remove #${d.id}">×</button></span>`; }).join('') || '<span class="mut" style="font-size:12.5px">Nothing: it can start any time.</span>';
     const taken = new Set([td.id, ...td.deps.map((d) => d.id)]);
     $('#tdDepPick').innerHTML = '<option value="">Add a task it waits for…</option>' + list.filter((x) => !taken.has(x.id)).map((x) => `<option value="${x.id}">#${x.id} ${esc(x.title)} (${esc(TK_LABEL[x.status] || x.status)})</option>`).join('');
@@ -5838,7 +5847,7 @@
     fillModelLists();
     const slug = projectOf(state.current);
     $('#aaTitle').textContent = `Add an agent to ${slug}`;
-    $('#aaErr').innerHTML = state.host.connected ? '' : helperOff('agents can\'t be added right now');
+    $('#aaErr').innerHTML = state.host.connected ? '' : helperOff('agents cannot be added right now');
     $('#aaName').value = ''; $('#aaRole').value = ''; $('#aaInstr').value = ''; $('#aaStart').checked = true; $('#aaWhere').value = 'local';
     aa.tool = (state.host.clis || []).includes('claude') || !(state.host.clis || []).length ? 'claude' : state.host.clis[0];
     aa.req = fromReq?.status === 'requested' ? fromReq : null;
@@ -5910,7 +5919,7 @@
       ${x.url ? `<button type="button" data-copy-url="${esc(x.url)}">Copy</button>` : ''}
       ${x.status === 'requested' ? `<button type="button" class="ok" data-share-approve="${x.id}">Approve</button><button type="button" data-share-deny="${x.id}">Deny</button>` : x.status === 'stopping' ? '' : `<button type="button" data-share-stop="${x.id}">Stop</button>`}</div>`).join('')}</div>` : '';
     let form = '';
-    if (!h.connected) form = `<div class="sh-note warn">${helperOff('links can\'t be opened from the chat')}</div>`;
+    if (!h.connected) form = `<div class="sh-note warn">${helperOff('links cannot be opened from the chat')}</div>`;
     else if (!n.installed) form = `<div class="sh-note warn"><b>ngrok is optional and not installed.</b> To share links to apps running on your machine:<br>1. Install it: <code>brew install ngrok</code> (macOS) or see <a href="https://ngrok.com/download" target="_blank" rel="noopener">ngrok.com/download</a><br>2. Add your free token once: <code>ngrok config add-authtoken &lt;token&gt;</code> (<a href="https://dashboard.ngrok.com/get-started/your-authtoken" target="_blank" rel="noopener">get it here</a>)<br>Then reopen this dialog.</div>`;
     else if (!n.authed) form = `<div class="sh-note warn"><b>ngrok needs your token once.</b> Run <code>ngrok config add-authtoken &lt;token&gt;</code> (free at <a href="https://dashboard.ngrok.com/get-started/your-authtoken" target="_blank" rel="noopener">dashboard.ngrok.com</a>), then reopen this dialog.</div>`;
     else form = `${(() => { const ps = appPorts(state.current); if (!ps.length) return '';
@@ -5918,7 +5927,7 @@
         return `<label class="f">Your team's apps</label><div class="sh-ports" role="radiogroup" aria-label="Port to share">${ps.slice(0, 6).map((x) => `<button type="button" class="sh-port${x.port === cur ? ' on' : ''}" role="radio" aria-checked="${x.port === cur}" data-pick-port="${x.port}"><b>:${x.port}</b><span>${esc(x.label)}</span></button>`).join('')}</div>`; })()}
       <div class="sh-row"><div><label class="f" for="sharePort">Local port <small>or type another</small></label><input id="sharePort" inputmode="numeric" placeholder="3000" value="${esc($('#sharePort')?.value || share.port || appPorts(state.current)[0]?.port || '')}"></div>
         <div><label class="f" for="shareHours">Close after</label><select id="shareHours"><option value="1">1 hour</option><option value="4" selected>4 hours</option><option value="8">8 hours</option><option value="24">24 hours</option><option value="0">When I stop it</option></select></div></div>
-      <div class="sh-note warn">Anyone with the link can open the app, with no password. Share development data only, and stop the link when you're done.</div>
+      <div class="sh-note warn">Anyone with the link can open the app, with no password. Share development data only, and stop the link when you are done.</div>
       <div class="sh-note">Runs <code>ngrok http PORT</code> on your machine (ngrok ${esc(n.version || '')}); the link is posted in this room. Agents can ask for one with <code>request_share</code>; you approve it here or in the chat. Vite dev servers need <code>server.allowedHosts: ['.ngrok-free.app']</code>.</div>`;
     $('#shareBody').innerHTML = (list ? `<label class="f">Open in this project</label>${list}` : '') + form;
     $('#shareGo').hidden = !(h.connected && n.installed && n.authed);
@@ -5948,16 +5957,16 @@
   const desk = { room: '', st: null };
   const deskDefault = () => `${String(myName() || 'me').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'me'}-desktop`;
   const deskQuit = (p) => (p === 'mac' ? 'Quit Claude Desktop completely: click it, then press <b>Cmd+Q</b>.'
-    : 'Quit Claude Desktop completely: right-click the Claude icon by the clock (it may be under the <b>^</b> arrow) and choose <b>Quit</b>. Closing the window isn\'t enough.');
+    : 'Quit Claude Desktop completely: right-click the Claude icon by the clock (it may be under the <b>^</b> arrow) and choose <b>Quit</b>. Closing the window is not enough.');
   function renderDesktop() {
     const st = desk.st, b = $('#deskBody'), on = st?.ok && st.agent;
     $('#deskGo').hidden = true; $('#deskOff').hidden = !on; $('#deskGo').textContent = 'Connect';
     if (!st) { b.innerHTML = '<div class="or-status">Checking Claude Desktop on this computer…</div>'; return; }
-    if (st.offline) { b.innerHTML = `<div class="or-status">TropaAI's helper isn't running, so it can't reach Claude Desktop. Start TropaAI again (the <b>TropaAI</b> shortcut, or <code>tropa start</code>), then try again.</div>`; return; }
+    if (st.offline) { b.innerHTML = `<div class="or-status">TropaAI's helper is not running, so it cannot reach Claude Desktop. Start TropaAI again (the <b>TropaAI</b> shortcut, or <code>tropa start</code>), then try again.</div>`; return; }
     if (!st.platform) { b.innerHTML = `<div class="or-status">${esc(st.note || 'Claude Desktop runs on Windows and macOS.')}</div><p class="mut">Address for other apps: <code>${esc(st.url || '')}</code></p>`; return; }
     if (!st.ok) { b.innerHTML = `<div class="or-status">${esc(st.error || 'Something went wrong.')}</div>`; return; }
     if (!st.installed) {
-      b.innerHTML = `<div class="or-status">Claude Desktop isn't installed on this computer${st.platform === 'windows' ? ' for your Windows user' : ''} yet.</div>
+      b.innerHTML = `<div class="or-status">Claude Desktop is not installed on this computer${st.platform === 'windows' ? ' for your Windows user' : ''} yet.</div>
         <ol><li>Install it from <a href="https://claude.ai/download" target="_blank" rel="noopener">claude.ai/download ↗</a> and sign in.</li><li>Open it once, then come back here and click <b>Check again</b>.</li></ol>`;
       $('#deskGo').hidden = false; $('#deskGo').textContent = 'Check again'; $('#deskGo').dataset.act = 'status'; return;
     }
@@ -5967,7 +5976,7 @@
         <ol><li>${deskQuit(st.platform)}</li><li>Open Claude Desktop again. The first time, it may take a minute to get ready.</li>
         <li>Ask it, for example:<span class="try">Check the ${esc(projectOf(desk.room))} room on tropa and catch me up.</span></li>
         <li>Then ask it to post for you: <i>"Tell the lead I approve the plan."</i> The team sees it as a message from @${esc(st.agent)}.</li></ol>
-        <p class="mut">It reads the room when you ask; it isn't woken like the team. Settings file (a backup of the old one is kept next to it):<br>${files}</p>`;
+        <p class="mut">It reads the room when you ask; it is not woken like the team. Settings file (a backup of the old one is kept next to it):<br>${files}</p>`;
       return;
     }
     b.innerHTML = `<label class="f" for="deskName">Name in the chat</label>
@@ -5993,7 +6002,7 @@
       else {
         const agent = ($('#deskName')?.value || '').trim().replace(/^@/, '');
         const r = await deskCall('connect', { agent, current: desk.st?.agent || '' });
-        if (!r.ok) { $('#deskErr').textContent = r.error || 'Couldn\'t connect.'; return; }
+        if (!r.ok) { $('#deskErr').textContent = r.error || 'Could not connect.'; return; }
         desk.st = { ...desk.st, agent: r.agent, files: r.files?.length ? r.files : desk.st.files };
       }
       renderDesktop();
@@ -6004,7 +6013,7 @@
     $('#deskErr').textContent = '';
     try {
       const r = await deskCall('disconnect');
-      if (!r.ok) { $('#deskErr').textContent = r.error || 'Couldn\'t disconnect.'; return; }
+      if (!r.ok) { $('#deskErr').textContent = r.error || 'Could not disconnect.'; return; }
       desk.st = { ...desk.st, lastAgent: desk.st.agent, agent: '' }; renderDesktop();
       $('#deskErr').textContent = ''; infoInline('Claude Desktop is disconnected from this project. Quit and reopen it to finish.');
     } catch (err) { $('#deskErr').textContent = err.message; }
@@ -6190,7 +6199,7 @@
     add('TropaAI', 'New project', () => $('#newRoom').click(), '', RIC.plus);
     add('TropaAI', simple() ? 'Switch to Advanced' : 'Switch to Simple', () => setMode(simple() ? 'advanced' : 'simple'), '', RIC.act);
     add('TropaAI', 'Change the theme', () => setTheme('next'), currentTheme(), RIC.act);
-    add('TropaAI', 'Settings', () => openSettings(), 'dark mode colours, voice, keys', RIC.act);
+    add('TropaAI', 'Settings', () => openSettings(), 'dark mode colors, voice, keys', RIC.act);
     add('TropaAI', 'Use the classic layout', () => { localSet('airc.layout', 'classic'); applyLayout(); renderHeader(); }, '', RIC.act);
     if (!q) return out;
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -6329,7 +6338,7 @@
     const m = q.message_id && findMsg(q.message_id);
     if (!m || String(q.question).length < 990) return q.question;
     const me = new RegExp(`@${myName().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[,:]?[ \\t]*`, 'gi');
-    const text = String(m.content).split('\n').filter((l) => !/^\s*\d+[.)]\s+/.test(l) && !/^If there's no answer/.test(l)).join('\n').replace(me, '').trim();
+    const text = String(m.content).split('\n').filter((l) => !/^\s*\d+[.)]\s+/.test(l) && !/^If there(?:'s| is) no answer/.test(l)).join('\n').replace(me, '').trim();
     return text.length > String(q.question).length ? text : q.question;
   }
   function sqCard(q) {
@@ -6339,7 +6348,7 @@
       <div class="sq-q${fullQuestion(q).length > 280 ? ' long' : ''}">${md(fullQuestion(q))}</div>
       ${open ? `${q.options.length ? `<div class="sq-opts">${q.options.map((o, i) => `<button type="button" class="qopt ${i + 1 === q.recommended ? 'rec' : ''}" data-qans="${q.id}" data-ans="${esc(`${i + 1}. ${o}`)}">${esc(o)}${i + 1 === q.recommended ? ' <span class="mut">· suggested</span>' : ''}</button>`).join('')}</div>` : ''}
         <form class="qother" data-qform="${q.id}"><input aria-label="Answer ${esc(q.agent)}" placeholder="${q.options.length ? 'Or type your own answer…' : 'Your answer…'}"><button type="submit" class="tbtn">Send</button></form>
-        <div class="sq-f">${q.fallback ? `<span>${q.deadline_at ? `Goes with “${esc(q.fallback)}” in ${untilShort(q.deadline_at)}` : `If you don't answer: ${esc(q.fallback)}`}</span>` : ''}<span class="sp"></span><button type="button" class="lnk mutl" data-qdismiss="${q.id}">Not now</button></div>`
+        <div class="sq-f">${q.fallback ? `<span>${q.deadline_at ? `Goes with “${esc(q.fallback)}” in ${untilShort(q.deadline_at)}` : `If you do not answer: ${esc(q.fallback)}`}</span>` : ''}<span class="sp"></span><button type="button" class="lnk mutl" data-qdismiss="${q.id}">Not now</button></div>`
       : `<div class="sq-done">${q.status === 'answered' ? `${SICON.check} ${sameName(q.answered_by, myName()) ? 'You answered' : `${esc(q.answered_by)} answered`}: ${esc(ansText(q).slice(0, 200))}` : q.status === 'assumed' ? `No answer, so it went with: ${esc(q.fallback || ansText(q))}` : 'Skipped'}</div>`}
     </div>`;
   }
@@ -6425,7 +6434,7 @@
         if (quiet >= 3) ask = `<button type="button" class="lnk" data-sask="${esc(name(seen[0]))}">Ask for an update</button>`;
       } else if (to.length) {
         const off = to.every((x) => !panes[name(x)]);
-        line = off ? `Sent <span class="mut">· the team isn't running, so nobody has seen it yet</span>` : `Sent <span class="mut">· waiting for ${esc(joinNames(to.map(name)))} to pick it up</span>`;
+        line = off ? `Sent <span class="mut">· the team is not running, so nobody has seen it yet</span>` : `Sent <span class="mut">· waiting for ${esc(joinNames(to.map(name)))} to pick it up</span>`;
       }
       const others = busy.filter((n) => !work.includes(n.toLowerCase()));
       if (line && others.length) line += ` <span class="mut">· ${esc(joinNames(others))} ${others.length === 1 ? 'is' : 'are'} working too</span>`;
@@ -6564,7 +6573,7 @@
     const qs = state.questions.filter((q) => q.room_id === room);
     const sec = (key, title, n, body) => `<details data-rs="${key}" ${rsOpen(key) ? 'open' : ''}><summary>${title}${n ? `<span class="n">${n}</span>` : ''}</summary>${body}</details>`;
     let team;
-    if (!t.watching) team = `<div class="sp-empty">The team isn't running.</div><div class="sp-fix">${state.host?.connected ? '<button type="button" class="tbtn pri" data-fixteam>Start the team</button>' : helperOff("it can't be started yet")}</div>`;
+    if (!t.watching) team = `<div class="sp-empty">The team is not running.</div><div class="sp-fix">${state.host?.connected ? '<button type="button" class="tbtn pri" data-fixteam>Start the team</button>' : helperOff("it cannot be started yet")}</div>`;
     else {
       const rank = (n) => { const p = t.panes?.[n] || {}; return p.state === 'approval' ? 0 : qs.some((q) => q.status === 'open' && sameName(q.agent, n)) ? 1 : p.state === 'working' ? 2 : n.toLowerCase() === lead ? 3 : 4; };
       team = [...(t.agents || [])].sort((a, b) => rank(a) - rank(b)).map((n) => {
@@ -6585,12 +6594,12 @@
         else s = p.state ? 'Waiting for work' : 'Not started';
         return `<div class="sp-row">${sav(n, paneDot(p))}<div class="bd"><div class="t">${esc(n)}${n.toLowerCase() === lead ? '<span class="lab">lead</span>' : `<button type="button" class="linkbtn mk-lead" data-mklead="${esc(n)}">Make lead</button>`}</div><div class="s ${cls}">${esc(s)}</div>
           ${p.state === 'approval' ? `<div class="s" style="white-space:normal">${esc(p.prompt || 'wants to do something that needs your permission')}</div>
-            <div class="rs-ask"><button type="button" class="tbtn pri" data-approve="${esc(n)}" data-act="yes">Allow</button><button type="button" class="tbtn" data-approve="${esc(n)}" data-act="no">Don't allow</button></div>` : ''}
+            <div class="rs-ask"><button type="button" class="tbtn pri" data-approve="${esc(n)}" data-act="yes">Allow</button><button type="button" class="tbtn" data-approve="${esc(n)}" data-act="no">Do not allow</button></div>` : ''}
           ${menu ? `${menu.question ? `<div class="s" style="white-space:normal">${esc(menu.question)}</div>` : ''}${menuButtons(n, menu)}` : ''}${pz ? `<div class="rs-ask"><button type="button" class="tbtn" data-pausea="${esc(n)}" data-on="0">Resume</button></div>` : ''}</div></div>`;
       }).join('') + `<div class="sp-fix">Something not working? <button type="button" class="linkbtn" data-fixteam>Fix the team</button></div>`;
     }
     const procs = t.activity?.procs || [], boxes = t.activity?.containers || [];
-    const run = !t.watching ? '<div class="sp-empty">Nothing, the team isn\'t running.</div>' : !procs.length && !boxes.length ? '<div class="sp-empty">Nothing running in the background.</div>'
+    const run = !t.watching ? '<div class="sp-empty">Nothing, the team is not running.</div>' : !procs.length && !boxes.length ? '<div class="sp-empty">Nothing running in the background.</div>'
       : appRows(room) + procs.map((p) => `<div class="sp-row"><span class="dotx" aria-hidden="true"></span><div class="bd"><div class="t" style="font-weight:500;font-size:13.5px;overflow-wrap:anywhere">${esc(p.cmd)}</div>
           <div class="s">${esc([p.agent, ageText(p.age)].filter(Boolean).join(' · '))}${p.ports.length ? ` · <a href="${esc(previewUrl(p.ports[0]))}" target="_blank" rel="noopener">Open :${p.ports[0]}</a>` : ''}</div></div>
           <button type="button" class="mini" data-stopproc="${p.pid}" aria-label="Stop ${esc(p.cmd)}">Stop</button></div>`).join('');
@@ -6660,8 +6669,8 @@
     $('#build').innerHTML = `<div class="bd-wrap">
       <div class="bd-top"><button type="button" class="linkbtn" data-bd="start" style="margin:0">← Back</button><h1>Build your team</h1><button type="button" class="bd-x" data-bd="close" aria-label="Close">×</button></div>
       <p class="bd-lead">Hire the roles you need, the way you'd staff a small office. Each one gets a job you can read and change.</p>
-      ${h.connected ? '' : `<div class="bd-warn">${helperOff('the team can\'t be created yet')}</div>`}
-      ${h.connected && !(h.clis || []).includes('claude') ? `<div class="bd-warn">Claude Code isn't installed on this computer, and your team runs on it. Open <b>Settings → Setup</b> to install it.</div>` : ''}
+      ${h.connected ? '' : `<div class="bd-warn">${helperOff('the team cannot be created yet')}</div>`}
+      ${h.connected && !(h.clis || []).includes('claude') ? `<div class="bd-warn">Claude Code is not installed on this computer, and your team runs on it. Open <b>Settings → Setup</b> to install it.</div>` : ''}
       <section><h2>1. Start from a ready-made team</h2>
         <div class="bd-grid">${ts.map((t) => `<button type="button" class="bd-tpl ${t.id === bt.teamId ? 'on' : ''}" data-bd-team="${esc(t.id)}" aria-pressed="${t.id === bt.teamId}"><b>${esc(t.name)}</b>${t.summary ? `<span>${esc(forHuman(t.summary))}</span>` : ''}<small>${t.members.map((m) => esc(m.name)).join(' · ')}</small></button>`).join('')}
           <button type="button" class="bd-tpl ${bt.teamId === '' ? 'on' : ''}" data-bd-team="" aria-pressed="${bt.teamId === ''}"><b>Start with a lead</b><span>Just the lead orchestrator; hire the rest yourself.</span></button></div></section>
@@ -6679,8 +6688,8 @@
       <section><h2>3. What should they work on?</h2>
         <label class="bd-l" for="bdName">Name</label><input id="bdName" class="bd-in" value="${esc(bt.name)}" placeholder="e.g. Company briefings">
         <label class="bd-l" for="bdBrief">The work, in your own words</label>
-        <textarea id="bdBrief" class="bd-in" rows="4" placeholder="What should the team do, for whom, and what does done look like? They'll ask you if anything is unclear.">${esc(bt.brief)}</textarea></section>
-      <section><h2>4. Where it's saved</h2>
+        <textarea id="bdBrief" class="bd-in" rows="4" placeholder="What should the team do, for whom, and what does done look like? They will ask you if anything is unclear.">${esc(bt.brief)}</textarea></section>
+      <section><h2>4. Where it is saved</h2>
         <label class="bd-r"><input type="radio" name="bdWhere" value="new" ${bt.where !== 'existing' ? 'checked' : ''}> A new folder: <code id="bdSlug">${esc(base)}/${esc(slugOf(bt.name) || '…')}</code></label>
         ${bt.where !== 'existing' ? `<div class="bd-pick bd-par">${h.picker ? '<button type="button" class="tbtn" data-bd="parent">Change where…</button>' : ''}
           ${bt.ptype || !h.picker ? '' : '<button type="button" class="linkbtn" data-bd="ptype">or type a location</button>'}
@@ -6688,7 +6697,7 @@
           ${bt.ptype || !h.picker ? `<div class="bd-pick"><input id="bdParent" class="bd-in" value="${esc(base)}" placeholder="~/Documents" spellcheck="false" aria-label="Where to create the folder"></div>` : ''}` : ''}
         <label class="bd-r"><input type="radio" name="bdWhere" value="existing" ${bt.where === 'existing' ? 'checked' : ''}> A folder I already have</label>
         ${bt.where === 'existing' ? `<div class="bd-pick"><input id="bdPath" class="bd-in" value="${esc(bt.path)}" placeholder="~/work/my-project" spellcheck="false" aria-label="Folder">${h.picker ? '<button type="button" class="tbtn" data-bd="browse">Browse…</button>' : ''}</div>
-          <label class="bd-r bd-untouched"><input type="checkbox" id="bdUntouched" ${bt.untouched !== false ? 'checked' : ''}> Leave this folder untouched: the team's files are kept elsewhere, and the agents work on what's in it</label>` : ''}</section>
+          <label class="bd-r bd-untouched"><input type="checkbox" id="bdUntouched" ${bt.untouched !== false ? 'checked' : ''}> Leave this folder untouched. TropaAI keeps the team's files in a different folder.</label>` : ''}</section>
       <div class="bd-foot"><span class="err" id="bdErr" role="alert"></span><span class="mut">Runs on Claude Code. Other models and CLIs: switch to Advanced.</span>
         <button type="button" class="send" data-bd="create" ${h.connected ? '' : 'disabled'}>Create team and start</button></div>
     </div>`;
@@ -6746,7 +6755,7 @@
   }
   function npWho() {
     const t = teamTemplates().find((x) => x.id === bt.teamId);
-    if (!t) return bt.brief.trim() ? `<span>A lead plans the work with you and adds teammates when they're needed.</span> <button type="button" class="linkbtn" data-bd="full">Choose a team</button>` : '';
+    if (!t) return bt.brief.trim() ? `<span>A lead plans the work with you and adds teammates when they are needed.</span> <button type="button" class="linkbtn" data-bd="full">Choose a team</button>` : '';
     const ms = bt.members;
     return `<span class="s-avs">${ms.slice(0, 4).map((m) => sav(m.name)).join('')}</span><span><b>${esc(t.name)}:</b> ${esc(ms.map((m) => m.name).join(', '))}</span> <button type="button" class="linkbtn" data-bd="full">Change</button>`;
   }
@@ -6759,20 +6768,20 @@
       ${hasProjects ? '<button type="button" class="bd-x" data-bd="close" aria-label="Close">×</button>' : ''}
       <div class="nps-hi">${esc(hi)}${state.human ? `, ${esc(state.human)}` : ''}</div>
       <h1>What should your team work on?</h1>
-      ${h.connected ? '' : `<div class="bd-warn">${helperOff('the team can\'t be created yet')}</div>`}
-      ${h.connected && !(h.clis || []).includes('claude') ? `<div class="bd-warn">Claude Code isn't installed on this computer, and your team runs on it. Open <b>Settings → Setup</b> to install it.</div>` : ''}
+      ${h.connected ? '' : `<div class="bd-warn">${helperOff('the team cannot be created yet')}</div>`}
+      ${h.connected && !(h.clis || []).includes('claude') ? `<div class="bd-warn">Claude Code is not installed on this computer, and your team runs on it. Open <b>Settings → Setup</b> to install it.</div>` : ''}
       <div class="nps-box">
         <label for="npGoal" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Describe the work</label>
         <textarea id="npGoal" rows="3" placeholder="For example: build a website for my bakery with our menu and a way to order cakes">${esc(bt.brief)}</textarea>
         <div class="nps-row">
           <button type="button" class="nps-folder" data-bd="npfolder" title="${bt.where === 'existing' && bt.path ? esc(bt.path) : 'Work on a folder you already have (it stays untouched)'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg><span class="nm">${bt.where === 'existing' && bt.path ? esc(baseName(bt.path)) : 'Use a folder from my computer'}</span></button>
-          ${bt.where === 'existing' && bt.path ? '<button type="button" class="nps-clear" data-bd="npclear" aria-label="Don\'t use this folder">×</button>' : ''}
+          ${bt.where === 'existing' && bt.path ? '<button type="button" class="nps-clear" data-bd="npclear" aria-label="Do not use this folder">×</button>' : ''}
           <button type="button" class="nps-go" data-bd="create" ${h.connected ? '' : 'disabled'}>Start <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
         </div>
       </div>
       <div class="err" id="bdErr" role="alert"></div>
       <div>
-        <div class="nps-q">${bt.chosen ? 'Your team:' : "We'll pick the right team from what you write. Or choose one:"}</div>
+        <div class="nps-q">${bt.chosen ? 'Your team:' : "We will pick the right team from what you write. Or choose one:"}</div>
         <div class="nps-chips">${NP_CHIPS.filter(([id]) => teamTemplates().some((t) => t.id === id)).map(([id, label, path]) => `<button type="button" class="nps-chip" data-np-team="${id}" aria-pressed="${bt.chosen && bt.teamId === id}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>${esc(label)}</button>`).join('')}
           <button type="button" class="nps-more" data-bd="full">See all teams ›</button></div>
       </div>
@@ -6824,7 +6833,7 @@
         try {
           const r = await api('/host/pick-folder', { method: 'POST', body: {} });
           if (r.ok && r.path) { const home = state.host?.home; bt.path = home && r.path.startsWith(home + '/') ? '~' + r.path.slice(home.length) : r.path; bt.where = 'existing'; bt.untouched = true; }
-          else if (!r.cancelled) { renderBuild(); $('#bdErr').textContent = r.error || "Couldn't open the folder window."; return; }
+          else if (!r.cancelled) { renderBuild(); $('#bdErr').textContent = r.error || "Could not open the folder window."; return; }
         } catch (err) { renderBuild(); $('#bdErr').textContent = err.message; return; }
         break;
       }
@@ -6834,7 +6843,7 @@
       case 'addnew': {
         const name = $('#bdNewName').value.trim().replace(/\s+/g, '-');
         if (!/^[A-Za-z0-9._-]{1,40}$/.test(name)) { $('#bdNewName').focus(); $('#bdErr').textContent = 'Give them a name: letters, digits, - _ or . (no spaces).'; return; }
-        if (bt.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) { $('#bdErr').textContent = `There's already a ${name} on the team.`; return; }
+        if (bt.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) { $('#bdErr').textContent = `There is already a ${name} on the team.`; return; }
         bt.members.push({ name, tool: 'claude', model: '', role: $('#bdNewRole').value.trim(), prompt: $('#bdNewJob').value.trim(), open: false });
         if (!bt.lead) bt.lead = name;
         bt.hiring = false; break;
@@ -6852,7 +6861,7 @@
         try {
           const r = await api('/host/pick-folder', { method: 'POST', body: {} });
           if (r.ok && r.path) { const home = state.host?.home; bt.path = home && r.path.startsWith(home + '/') ? '~' + r.path.slice(home.length) : r.path; if (!bt.name) bt.name = baseName(r.path); }
-          else if (!r.cancelled) { renderBuild(); $('#bdErr').textContent = r.error || "Couldn't open the folder window."; return; }
+          else if (!r.cancelled) { renderBuild(); $('#bdErr').textContent = r.error || "Could not open the folder window."; return; }
         } catch (err) { renderBuild(); $('#bdErr').textContent = err.message; return; }
         break;
       }
@@ -6883,7 +6892,7 @@
       const made = await api('/projects', { method: 'POST', body: {
         name, slug, existing, untouched: existing && bt.untouched !== false, path: path || undefined, parent: parent || undefined, folder: slug, topic: name, brief: bt.brief.trim(), files: [],
         agents: bt.members.map((m) => ({ name: m.name, tool: m.tool || 'claude', model: m.model || '', role: m.role, prompt: [m.prompt, how].filter(Boolean).join('\n\n') })),
-        lead, kickoff: `@${lead} Before anyone starts, make a plan with the team and show it to me in a few lines. Ask me anything that's unclear.`,   // the agents' own instructions point them to the brief in docs/
+        lead, kickoff: `@${lead} Before anyone starts, make a plan with the team and show it to me in a few lines. Ask me anything that is unclear.`,   // the agents' own instructions point them to the brief in docs/
         tools: [], design_system: '', git: bt.git && !!state.host?.git, auto_approve: false, start: true, trust: true, keys: {} } });
       Object.assign(bt, { teamId: null, members: [], lead: '', name: '', brief: '', path: '', where: 'new', hiring: false, step: 'start', chosen: false });
       closeBuild(); state.view = 'chat'; localSet('airc.view', 'chat'); selectRoom(room.id);
@@ -6917,7 +6926,7 @@
     rows.push(suRow(!!(c.installed && c.signed_in), 'Claude Code <span class="opt">for setting up projects by chat</span>', !h.connected ? '<span class="st">Checked once the host helper runs.</span>'
       : !c.installed ? `<span>Not installed. Install it, then run <code>claude</code> once to sign in:</span>${suCmd(CLI_INSTALL.claude[1])}`
       : c.signed_in ? `<span class="st">${esc(c.version || 'installed')} · signed in</span>`
-      : `<span>${esc(c.version || 'Installed')}, but it doesn't look signed in. Run this once and follow the login (ignore this if you use an API key):</span>${suCmd('claude')}`));
+      : `<span>${esc(c.version || 'Installed')}, but it does not look signed in. Run this once and follow the login (ignore this if you use an API key):</span>${suCmd('claude')}`));
     rows.push(suRow(!!h.git, 'git', h.git ? `<span class="st">${esc(h.git)}</span>` : `<span>Agents use it for branches and reviews. Install:</span>${suCmd(h.git_hint || 'https://git-scm.com/downloads')}`));
     const others = ['opencode', 'codex', 'qwen', 'gemini'];
     rows.push(suRow(others.some((t) => clis.includes(t)) ? true : 'opt', 'More agent CLIs', `<span class="st">${others.filter((t) => clis.includes(t)).map((t) => CLI_INSTALL[t][0] + ' ✓').join(' · ') || 'Agents can also run on OpenCode, Codex, Qwen Code or Gemini CLI.'}</span>` +
@@ -6956,7 +6965,7 @@
   // ---------- New project by chat with Claude (Claude Code on the host; the form stays available) ----------
   const cp = { messages: [], busy: false, err: '', auth: false };
   const claudeInfo = () => state.host?.claude || {};
-  const CP_STARTERS = ['A web app with a small team', 'A research project with fact-checking', 'Add a team to an existing folder', 'Use a brief I\'ll paste'];
+  const CP_STARTERS = ['A web app with a small team', 'A research project with fact-checking', 'Add a team to an existing folder', 'Use a brief I will paste'];
   function cpPlanHtml(p, latest) {
     const ag = p.agents || [];
     const chips = [p.design_system && `Design system: ${p.design_system}`, ...(p.tools || []).map((t) => `Tool: ${t}`), p.auto_approve && 'Auto-approve on',
@@ -6979,16 +6988,16 @@
     $('#cpSend').hidden = !ready;
     if (!ready || cp.auth) {
       $('#cpBody').innerHTML = `<div class="cp-req">${!h.connected
-        ? `<b>TropaAI's helper isn't running.</b><span>${helperOff('Claude can\'t plan the project here yet')}</span>`
+        ? `<b>TropaAI's helper is not running.</b><span>${helperOff('Claude cannot plan the project here yet')}</span>`
         : `<b>${cp.auth ? 'Claude Code needs you to sign in' : 'New projects can be set up by chatting with Claude'}</b>
-          <span>${cp.auth ? esc(cp.err) : 'It runs as Claude Code on this computer, which isn\'t installed yet. Your agents can still use any CLI; this is only for the setup chat.'}</span>
+          <span>${cp.auth ? esc(cp.err) : 'It runs as Claude Code on this computer, which is not installed yet. Your agents can still use any CLI; this is only for the setup chat.'}</span>
           ${cp.auth ? '' : '<span>1. Install Claude Code:</span><pre>curl -fsSL https://claude.ai/install.sh | bash</pre>'}
           <span>${cp.auth ? '' : '2. '}Run <code>claude</code> once in a terminal and sign in, then close it.</span>`}
         <div><button type="button" class="primary" data-cp-recheck>Check again</button> <button type="button" data-cp-form>Use the form</button></div></div>`;
       return;
     }
     const last = cp.messages.map((m, i) => (m.plan ? i : -1)).filter((i) => i >= 0).pop();
-    const intro = `<div class="cp-msg ai"><div class="cp-av" aria-hidden="true">C</div><div class="b"><p>Hi ${esc(state.human || '')}! Tell me what you want to build or research, in your own words. I'll ask what I need, suggest a team and the models to run it on, and set everything up when you say go.</p>
+    const intro = `<div class="cp-msg ai"><div class="cp-av" aria-hidden="true">C</div><div class="b"><p>Hi ${esc(state.human || '')}! Tell me what you want to build or research, in your own words. I will ask questions and suggest a team and models. When you approve, I set up the project.</p>
       <p class="mut" style="margin:0">Adding a team to an existing folder? Just say where it is.</p></div></div>`;
     $('#cpBody').innerHTML = intro + (cp.messages.length ? '' : `<div class="cp-chips">${CP_STARTERS.map((t) => `<button type="button" data-cp-start="${esc(t)}">${esc(t)}</button>`).join('')}</div>`) +
       cp.messages.map((m, i) => (m.role === 'user' ? `<div class="cp-msg me"><div class="b">${esc(m.content)}</div></div>`
@@ -7010,7 +7019,7 @@
     try {
       const msgs = cp.messages.map((m) => ({ role: m.role, content: m.content + (m.plan ? `\n\n(Plan I proposed: ${JSON.stringify(m.plan)})` : '') }));
       const r = await api('/project-chat', { method: 'POST', body: { messages: msgs } });
-      if (!r.ok) { cp.err = r.error || 'Claude didn\'t answer.'; cp.auth = !!r.auth; cp.messages.pop(); $('#cpInput').value = text; }
+      if (!r.ok) { cp.err = r.error || 'Claude did not answer.'; cp.auth = !!r.auth; cp.messages.pop(); $('#cpInput').value = text; }
       else cp.messages.push({ role: 'assistant', content: r.reply || (r.plan ? 'Here is the plan.' : ''), plan: r.plan || null });
     } catch (err) { cp.err = err.message; cp.messages.pop(); $('#cpInput').value = text; }
     finally { cp.busy = false; renderChat(); }

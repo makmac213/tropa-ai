@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tropa host helper — lets the chat create projects and start teams on this machine.
 
-The chat server can't touch your disk (it runs in Docker). This helper long-polls it for
+The chat server cannot touch your disk (it runs in Docker). This helper long-polls it for
 jobs and does the machine-side work with tropa's own scripts:
 
   share / unshare: run or stop `ngrok http PORT` for a public link (optional; needs ngrok).
@@ -366,7 +366,7 @@ def discover_models():
         import ollama_local
         info = ollama_local.models()
         for m in info["models"]:
-            label = f"local Ollama · {m['size']}" + ("" if m["tools"] else " · no tool calling, won't work")
+            label = f"local Ollama · {m['size']}" + ("" if m["tools"] else " · no tool calling, will not work")
             if not m["tools"]:
                 continue
             for tool in ("codex", "opencode", "qwen") + (("claude",) if info["claude_ok"] else ()):
@@ -384,7 +384,7 @@ def discover_models():
                     add(tool, "openrouter/" + m["id"], m["label"])
         OR_ERROR = ""
     except Exception as e:
-        OR_ERROR = f"couldn't load OpenRouter's model list: {getattr(e, 'reason', e)}"
+        OR_ERROR = f"could not load OpenRouter's model list: {getattr(e, 'reason', e)}"
         log(f"OpenRouter: {e}")
 
     # 5) OpenCode: its own live list (provider/model, already versioned)
@@ -437,7 +437,7 @@ class Host:
         except ValueError as e:
             res = {"ok": False, "error": str(e)}
         except Exception as e:
-            res = {"ok": False, "error": f"couldn't save the key: {e}"}
+            res = {"ok": False, "error": f"could not save the key: {e}"}
         res.update({k: v for k, v in openrouter_status().items() if k != "error" or not res.get("error")})
         try:
             self.http(f"/host/secret/{job['id']}", res)
@@ -474,7 +474,7 @@ class Host:
         except ValueError as e:
             res = {"ok": False, "error": str(e)}
         except Exception as e:
-            res = {"ok": False, "error": f"couldn't save the key: {e}"}
+            res = {"ok": False, "error": f"could not save the key: {e}"}
         st = k.status(prov, slugify(proj) if proj else None)
         res.update({"ready": st["ready"], "source": st["source"], "masked": st["masked"]})
         try:
@@ -567,13 +567,13 @@ class Host:
     @staticmethod
     def denied(p):
         if sys.platform == "darwin":
-            return (f"macOS isn't letting TropaAI open {p}. Open System Settings → Privacy & Security → Files & Folders "
+            return (f"macOS is not letting TropaAI open {p}. Open System Settings → Privacy & Security → Files & Folders "
                     f"(or Full Disk Access) and allow the app you started TropaAI from (usually Terminal), "
                     f"then restart TropaAI: tropa stop && tropa start")
-        return f"you don't have permission to open {p}"
+        return f"you do not have permission to open {p}"
 
     def check_path(self, path):
-        """Resolve a folder the human typed or picked, and refuse anything that isn't a normal project folder."""
+        """Resolve a folder the human typed or picked, and refuse anything that is not a normal project folder."""
         p = os.path.realpath(os.path.expanduser(str(path or "").strip()))
         home = os.path.realpath(os.path.expanduser("~"))
         if not str(path or "").strip() or not os.path.isabs(os.path.expanduser(str(path).strip())):
@@ -583,7 +583,7 @@ class Host:
         except PermissionError:
             raise RuntimeError(self.denied(p))
         except OSError:
-            raise RuntimeError(f"{p} isn't a folder on this machine")
+            raise RuntimeError(f"{p} is not a folder on this machine")
         root = next((r for r in self.allowed_roots() if p == r or p.startswith(r + os.sep)), None)
         if not root:
             raise RuntimeError(f"{p} is outside your home folder and external drives; to allow it, add its parent to TROPA_PROJECT_ROOTS and restart the host helper")
@@ -593,7 +593,7 @@ class Host:
             raise RuntimeError(f"{p} is a whole drive or folder of folders, not a project; pick the project folder inside it")
         if any(x.startswith(".") for x in rel) or (root == home and rel[0] in self.SKIP_HOME) \
                 or (drive and os.path.basename(root) == "mnt" and len(rel) > 1 and rel[1].lower() in self.WINDOWS_SYSTEM):
-            raise RuntimeError(f"{p} is a hidden or system folder; tropa won't set up a team there")
+            raise RuntimeError(f"{p} is a hidden or system folder; tropa will not set up a team there")
         return p
 
     def check_parent(self, path):
@@ -622,7 +622,7 @@ class Host:
         except PermissionError:
             raise RuntimeError(self.denied(p))
         except OSError as e:
-            raise RuntimeError(f"can't use {p}: {e.strerror or e}")
+            raise RuntimeError(f"cannot use {p}: {e.strerror or e}")
         return p
 
     # ---------- the computer's own folder picker: a web page can't learn a folder's path, the host can ----------
@@ -650,7 +650,7 @@ class Host:
             if r.returncode != 0:
                 if "-128" in r.stderr:   # Cancel
                     return None
-                raise RuntimeError(r.stderr.strip()[-200:] or "the folder picker didn't open")
+                raise RuntimeError(r.stderr.strip()[-200:] or "the folder picker did not open")
             return r.stdout.strip().rstrip("/") or None
         if os.environ.get("WSL_DISTRO_NAME") and shutil.which("powershell.exe"):   # Windows' own dialog, starting in your Linux home
             start = subprocess.run(["wslpath", "-w", home], capture_output=True, text=True).stdout.strip().replace("'", "''")
@@ -870,7 +870,7 @@ class Host:
             root = os.path.join(self.check_parent(job["parent"]) if job.get("parent") else self.projects_dir, folder)
         if existing:
             if not os.path.isdir(root):
-                raise RuntimeError(f"{root} doesn't exist")
+                raise RuntimeError(f"{root} does not exist")
         # "leave the folder untouched": the team's own files (kit, agents, skills, docs) live in a team folder of their
         # own, and the project folder is only where the agents work on the code. Nothing is added to it.
         code_dir = ""
@@ -881,7 +881,7 @@ class Host:
             code_dir, root, existing = root, os.path.join(WORKSPACES, job["slug"]), False
             job["git"] = False   # the team folder holds no code: no repo, no branches or worktrees in yours
         elif not existing and os.path.exists(root) and os.listdir(root) and not os.path.exists(os.path.join(root, ".agent_sync")):
-            raise RuntimeError(f"{root} already exists and isn't empty — pick another folder name, or choose it as an existing folder")
+            raise RuntimeError(f"{root} already exists and is not empty. Select a different folder name, or select it as an existing folder")
         os.makedirs(self.projects_dir, exist_ok=True)
         os.makedirs(root, exist_ok=True)
         self._folders_at = 0; self._elsewhere_at = 0
@@ -899,7 +899,7 @@ class Host:
                     self.run(["git", "init", "-q", root], check=False)
                     self.run(["git", "-C", root, "symbolic-ref", "HEAD", "refs/heads/main"], check=False)
             else:
-                self.report(job, f"⚠️ git isn't installed on this machine, so the project isn't a git repo and the team can't use branches/worktrees. "
+                self.report(job, f"⚠️ git is not installed on this machine, so the project is not a git repo and the team cannot use branches/worktrees. "
                                  f"Install it ({git_hint()}), then run `git -C {root} init -b main`, commit, and `tropa update {root}`.")
         r = self.run([TROPA, "init", "-p", str(self.port), "-n", job["slug"], "--no-lead", root])
         room = self.cfg(root, "room")
@@ -960,7 +960,7 @@ class Host:
         tools = {a["tool"] for a in agents}
         missing = [t for t in tools if not shutil.which(t)]
         if missing:
-            self.report(job, f"⚠️ Not installed on this machine: {', '.join(missing)}. Those agents won't start until it is.")
+            self.report(job, f"⚠️ Not installed on this machine: {', '.join(missing)}. Those agents will not start until it is.")
         if "claude" in tools and shutil.which("claude"):
             helptext = self.run(["claude", "--help"], check=False).stdout
             self.setc(root, "tool_flags.claude", "--permission-mode auto" if '"auto"' in helptext else "--permission-mode acceptEdits")
@@ -1000,7 +1000,7 @@ class Host:
                 k.set_key(prov, key, job["slug"])
                 self.report(job, f"🔑 Saved this project's own {k.PROVIDERS[prov]['name']} key ({k.masked(key)}) in `~/.config/tropa/keys/{job['slug']}/`, outside the project folder.")
             except Exception as e:
-                self.report(job, f"⚠️ Didn't save the {prov} key: {e}. Agents use your global key or sign-in instead; set it later in 🔑 Keys.")
+                self.report(job, f"⚠️ Did not save the {prov} key: {e}. Agents use your global key or sign-in instead; set it later in 🔑 Keys.")
         self.run([sys.executable, setup, "refresh"])
         lead = f" — lead: @{job['lead']}" if job.get("lead") else ""
         if agents:
@@ -1039,7 +1039,7 @@ class Host:
         if kickoff:
             time.sleep(25)
             self.http(f"/rooms/{q}/messages", {"sender": job.get("human") or "human", "sender_kind": "human", "content": kickoff})
-        self.report(job, f"✅ Project ready at `{root}`." + (" Kickoff sent." if kickoff else " Say hi to the team when you're ready."), status="done")
+        self.report(job, f"✅ Project ready at `{root}`." + (" Kickoff sent." if kickoff else " Say hi to the team when you are ready."), status="done")
 
     def initial_commit(self, job, root, existing):
         if existing or not os.path.isdir(os.path.join(root, ".git")):
@@ -1069,7 +1069,7 @@ class Host:
             log(f"could not pre-trust Claude folders: {e}")
 
     def trust_codex(self, root):
-        """Mark the project trusted in ~/.codex/config.toml so Codex doesn't ask on first run."""
+        """Mark the project trusted in ~/.codex/config.toml so Codex does not ask on first run."""
         p = os.path.expanduser("~/.codex/config.toml")
         key = f'[projects."{os.path.realpath(root)}"]'
         try:
@@ -1139,7 +1139,7 @@ class Host:
                 with open(os.path.join(root, "agents", src, "agent.json")) as f:
                     orig = json.load(f)
             except (OSError, ValueError):
-                raise RuntimeError(f"can't read agents/{src}/agent.json to copy @{src}")
+                raise RuntimeError(f"cannot read agents/{src}/agent.json to copy @{src}")
             a = {**a, "tool": a.get("tool") or orig.get("tool", "claude"), "model": a.get("model") or orig.get("model", ""),
                  "role": a.get("role") or orig.get("role", ""), "instruction": a.get("instruction") or orig.get("instruction", "")}
         lead = self.cfg(root, "lead")
@@ -1158,11 +1158,11 @@ class Host:
             except (ValueError, IndexError):
                 c = {}
             if not c.get("claude"):
-                raise RuntimeError("Claude Code isn't installed on this computer, and cloud agents are started with it")
+                raise RuntimeError("Claude Code is not installed on this computer, and cloud agents are started with it")
             if not c.get("github"):
-                raise RuntimeError("Claude's cloud works on a GitHub repository, and this project isn't on GitHub yet. Push it to GitHub, then add the agent again")
+                raise RuntimeError("Claude's cloud works on a GitHub repository, and this project is not on GitHub yet. Push it to GitHub, then add the agent again")
             if not c.get("pushed"):
-                self.report(job, f"Note: the branch `{c.get('branch') or '?'}` has work that isn't on GitHub yet; the cloud agent only sees what's pushed.")
+                self.report(job, f"Note: the branch `{c.get('branch') or '?'}` has work that is not on GitHub yet; the cloud agent only sees what is pushed.")
         self.run([sys.executable, setup, "create", a["name"], a["tool"], role, instr, a.get("model") or "", *(["--cloud"] if cloud else [])])
         self.run([sys.executable, setup, "refresh"])            # TEAM.md and everyone's roster now list the newcomer
         if a["tool"] == "claude" and job.get("trust"):
@@ -1176,7 +1176,7 @@ class Host:
             self.report(job, f"➕ Added {desc}. Start it with `tropa panel {root}` (option 4).", status="done")
             return
         if not shutil.which(a["tool"]):
-            self.report(job, f"⚠️ `{a['tool']}` isn't installed on this machine, so @{a['name']} can't start yet.")
+            self.report(job, f"⚠️ `{a['tool']}` is not installed on this machine, so @{a['name']} cannot start yet.")
         session = self.cfg(root, "tmux_session")
         self.run([os.path.join(root, ".agent_sync", "start_agent.sh"), a["name"]])
         self.ensure_watcher(root, session)
@@ -1216,7 +1216,7 @@ class Host:
                 try:
                     r = subprocess.run(base + extra, cwd=cwd, env=env, capture_output=True, text=True, timeout=200, stdin=subprocess.DEVNULL)
                 except subprocess.TimeoutExpired:
-                    return answer(ok=False, error="Claude didn't answer within 200 seconds")
+                    return answer(ok=False, error="Claude did not answer within 200 seconds")
                 out = (r.stdout or "").strip()
                 if r.returncode != 0 and re.search(r"unknown option|unrecognized", (r.stderr or "") + out, re.I):
                     continue   # an older Claude Code without --tools: try the other way
@@ -1239,7 +1239,7 @@ class Host:
             raise RuntimeError(f"invalid agent name `{a}`")
         root = self.project_root(slug)
         if not root:
-            raise RuntimeError(f"I can't find the folder for `{slug}`, so @{a}'s tmux window and files are untouched")
+            raise RuntimeError(f"I cannot find the folder for `{slug}`, so @{a}'s tmux window and files are untouched")
         session = job.get("tmux_session") or self.cfg(root, "tmux_session") or f"ai-{slug}"
         done = []
         have = self.run(["tmux", "list-windows", "-t", f"={session}", "-F", "#{window_name}"], check=False).stdout.split()
@@ -1258,7 +1258,7 @@ class Host:
             self.setc(root, "lead", "")
             done.append("cleared it as lead")
         self.run([sys.executable, os.path.join(sync, "setup_agent.py"), "refresh"], check=False)   # TEAM.md + rosters without it
-        self.report(job, f"🗑 Removed @{a}: " + ("; ".join(done) if done else "it wasn't running and had no folder here") + ". TEAM.md is updated.", status="done")
+        self.report(job, f"🗑 Removed @{a}: " + ("; ".join(done) if done else "it was not running and had no folder here") + ". TEAM.md is updated.", status="done")
 
     def rename_agent(self, job):
         """Rename an agent's folder, configs and tmux window (the project kit's `setup_agent.py rename`)."""
@@ -1268,7 +1268,7 @@ class Host:
                 raise RuntimeError(f"invalid agent name `{x}`")
         root = self.project_root(slug)
         if not root:
-            raise RuntimeError(f"I can't find the folder for `{slug}`, so agents/{old}/ keeps its old name")
+            raise RuntimeError(f"I cannot find the folder for `{slug}`, so agents/{old}/ keeps its old name")
         tool = os.path.join(root, ".agent_sync", "setup_agent.py")
         try:
             kit_ok = "rename_agent" in open(tool).read()
@@ -1341,8 +1341,8 @@ class Host:
 
     def heal(self, slug, root, force=False):
         """Restart what died in a running team: the room watcher, agents whose CLI crashed (stopped on its error screen)
-        or whose window is gone. Returns (fixed, stuck) lists, or None when the team isn't running (tmux session gone:
-        it was stopped, or the machine restarted). Starting a stopped team costs money, so that's the human's call."""
+        or whose window is gone. Returns (fixed, stuck) lists, or None when the team is not running (tmux session gone:
+        it was stopped, or the machine restarted). Starting a stopped team costs money, so that is the human's call."""
         session = self.cfg(root, "tmux_session")
         if not session or self.run(["tmux", "has-session", "-t", f"={session}"], check=False).returncode != 0:
             return None
@@ -1397,7 +1397,7 @@ class Host:
         if new_stuck:
             many = len(new_stuck) > 1
             lines.append(f"@{human} ⚠️ " + ", ".join(who(n) for n, _ in new_stuck) + (" keep" if many else " keeps") + " stopping. "
-                         "I'll try again by myself every half hour; press **Fix the team** to try now. "
+                         "I will try again by myself every half hour; press **Fix the team** to try now. "
                          "If it keeps happening, switch to Advanced mode: ▦ Team shows the error on its screen.")
         if force and not lines:
             lines.append("🩺 Checked the team: everyone is running.")
@@ -1420,7 +1420,7 @@ class Host:
             except OSError:
                 f.close()
                 self._heal_lock = False
-                log("another host helper for this port is already keeping teams running; this one won't")
+                log("another host helper for this port is already keeping teams running; this one will not")
         return bool(self._heal_lock)
 
     KITS_EVERY = 300   # seconds between checks for projects whose team kit is older than this tropa
@@ -1450,7 +1450,7 @@ class Host:
                 log(f"[{slug}] team kit updated to this tropa ({root})")
             else:
                 failed[root] = want
-                log(f"[{slug}] couldn't update its team kit: {(r.stderr or r.stdout or '').strip()[-300:]}")
+                log(f"[{slug}] could not update its team kit: {(r.stderr or r.stdout or '').strip()[-300:]}")
 
     def heal_all(self):
         """The automatic check, every HEAL_EVERY seconds in the background."""
@@ -1471,14 +1471,14 @@ class Host:
             self._healing = False
 
     def fix_team(self, job):
-        """The chat's "Fix the team": check now (no hourly limits), or start the team if it isn't running."""
+        """The chat's "Fix the team": check now (no hourly limits), or start the team if it is not running."""
         slug = job["slug"]
         root = self.project_root(slug)
         if not root:
             raise RuntimeError(self.no_root(slug))
         res = self.heal(slug, root, force=True)
         if res is None:
-            self.report(job, "🩺 The team wasn't running, so I'm starting it.", status="running")
+            self.report(job, "🩺 The team was not running, so I am starting it.", status="running")
             return self.start_team(job)
         self.heal_say(slug, *res, force=True)
         self.report(job, status="done")
@@ -1533,13 +1533,13 @@ class Host:
                 log(f"[{proj}] Claude Desktop connected as {res['agent']} ({', '.join(res['files'])})")
             elif act == "disconnect":
                 res = desktop_link.disconnect(proj)
-                log(f"[{proj}] Claude Desktop disconnected" + ("" if res["removed"] else " (it wasn't connected)"))
+                log(f"[{proj}] Claude Desktop disconnected" + ("" if res["removed"] else " (it was not connected)"))
             else:
                 res = desktop_link.status(proj)
         except ValueError as e:
             res = {"ok": False, "error": str(e)}
         except Exception as e:
-            res = {"ok": False, "error": f"couldn't change Claude Desktop's settings: {e}"}
+            res = {"ok": False, "error": f"could not change Claude Desktop's settings: {e}"}
         res["url"] = desktop_link.mcp_url(self.server, proj, job.get("agent") or "your-name")
         try:
             self.http(f"/host/desktop/{job['id']}", res)
@@ -1571,7 +1571,7 @@ class Host:
                 time.sleep(5)
                 continue
             for sid in r.get("stop_shares") or []:
-                self.shares.stop(sid, "the chat server doesn't know this link")
+                self.shares.stop(sid, "the chat server does not know this link")
             self.shares.tick()
             self.usage_tick()
             if r.get("jobs"):
@@ -1585,7 +1585,7 @@ class Host:
                     try:
                         self.fix_team(job)
                     except Exception as e:
-                        self.report(job, f"❌ Couldn't fix the team: {e}", status="failed")
+                        self.report(job, f"❌ Could not fix the team: {e}", status="failed")
                     continue
                 if job.get("type") == "openrouter_key":
                     self.openrouter_job(job); continue
@@ -1619,20 +1619,20 @@ class Host:
                     try:
                         self.start_team(job)
                     except Exception as e:
-                        self.report(job, f"❌ Couldn't start the team: {e}", status="failed")
+                        self.report(job, f"❌ Could not start the team: {e}", status="failed")
                     continue
                 if job.get("type") == "add_agent":
                     try:
                         self.add_agent(job)
                     except Exception as e:
-                        self.report(job, f"❌ Couldn't add @{job.get('agent', {}).get('name', '?')}: {e}", status="failed")
+                        self.report(job, f"❌ Could not add @{job.get('agent', {}).get('name', '?')}: {e}", status="failed")
                     continue
                 if job.get("type") != "create_project":
                     continue
                 try:
                     self.create_project(job)
                 except Exception as e:
-                    self.report(job, f"❌ Couldn't set up the project: {e}", status="failed")
+                    self.report(job, f"❌ Could not set up the project: {e}", status="failed")
 
 
 if __name__ == "__main__":

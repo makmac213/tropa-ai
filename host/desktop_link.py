@@ -3,9 +3,9 @@
 Claude Desktop starts local (stdio) MCP servers from claude_desktop_config.json; TropaAI's server speaks HTTP, so the
 entry runs the mcp-remote bridge with the Node.js this computer already has (the one tropa runs on):
   - Windows (TropaAI in WSL): Claude Desktop runs `wsl.exe`, which starts the bridge inside Linux. No Node on Windows.
-  - macOS: the bridge runs with an absolute path to npx, since apps started from the Dock don't get your shell's PATH.
-Each room gets its own entry, "tropa-<project>", next to whatever servers are already there (they're never touched).
-The file is backed up before every change (claude_desktop_config.json.tropa-backup) and isn't written if it isn't valid JSON.
+  - macOS: the bridge runs with an absolute path to npx, since apps started from the Dock do not get your shell's PATH.
+Each room gets its own entry, "tropa-<project>", next to whatever servers are already there (they are never touched).
+The file is backed up before every change (claude_desktop_config.json.tropa-backup) and is not written if it is not valid JSON.
 """
 import glob
 import json
@@ -85,7 +85,7 @@ def _read(path):
     try:
         data = json.loads(text)
     except ValueError as e:
-        raise ValueError(f"Claude Desktop's settings file isn't valid JSON, so it was left alone ({e}). "
+        raise ValueError(f"Claude Desktop's settings file is not valid JSON, so it was left alone ({e}). "
                          f"Fix or delete it, then try again: {shown(path)}") from None
     if not isinstance(data, dict) or not isinstance(data.get("mcpServers", {}), dict):
         raise ValueError(f"Claude Desktop's settings file has an unexpected shape, so it was left alone: {shown(path)}")
@@ -121,7 +121,7 @@ def entry(server, project, agent):
     """The mcpServers entry for this room."""
     npx = shutil.which("npx")
     if not npx:
-        raise ValueError("Node.js's npx wasn't found on this computer, and the Claude Desktop link needs it. Reinstall TropaAI (it adds Node.js), then try again.")
+        raise ValueError("Node.js's npx was not found on this computer, and the Claude Desktop link needs it. Reinstall TropaAI (it adds Node.js), then try again.")
     node_bin = os.path.dirname(shutil.which("node") or npx)
     path = f"{node_bin}:/usr/local/bin:/usr/bin:/bin"
     url = mcp_url(server, project, agent)
@@ -174,9 +174,9 @@ def connect(server, project, agent):
         raise ValueError("Pick a name of letters, numbers, dots, dashes or underscores (up to 40), e.g. maria-desktop.")
     targets = _targets()
     if not targets:
-        raise ValueError("Claude Desktop doesn't seem to be installed for this Windows user. Install it from claude.ai/download, open it once, then try again."
+        raise ValueError("Claude Desktop does not seem to be installed for this Windows user. Install it from claude.ai/download, open it once, then try again."
                          if platform() == "windows" else
-                         "Claude Desktop doesn't seem to be installed. Install it from claude.ai/download, open it once, then try again.")
+                         "Claude Desktop does not seem to be installed. Install it from claude.ai/download, open it once, then try again.")
     e = entry(server, project, agent)
     datas = [_read(t) for t in targets]   # check every file before changing any
     for t, data in zip(targets, datas):

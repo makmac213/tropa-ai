@@ -100,5 +100,5 @@ test('a glimpse of the error does not pause; posting in the room proves it can w
   await settle();
   assert.equal(await pausedNow(), undefined, 'it posted, so it has credits: resumed');
   const msgs = await (await req(`/api/rooms/${R}/messages`)).json();
-  assert.ok(msgs.some((m) => /`bob` just posted in the room, so it isn't out of credits after all/.test(m.content)));
+  assert.ok(msgs.some((m) => /`bob` just posted in the room, so it is not out of credits after all/.test(m.content)));
 });

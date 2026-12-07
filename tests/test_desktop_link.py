@@ -49,7 +49,7 @@ class WindowsTest(unittest.TestCase):
     def test_not_installed(self):
         st = dl.status("my-app")
         self.assertEqual((st["platform"], st["installed"]), ("windows", False))
-        with self.assertRaisesRegex(ValueError, "isn't|doesn't seem to be installed"):
+        with self.assertRaisesRegex(ValueError, "is not|does not seem to be installed"):
             dl.connect("http://localhost:8888", "my-app", "maria-desktop")
 
     def test_connect_keeps_other_servers_and_backs_up(self):
@@ -85,7 +85,7 @@ class WindowsTest(unittest.TestCase):
         self.assertTrue(os.path.exists(self.cfg(store)))
         with open(self.cfg(store), "w") as f:
             f.write("{ not json")
-        with self.assertRaisesRegex(ValueError, "isn't valid JSON"):
+        with self.assertRaisesRegex(ValueError, "is not valid JSON"):
             dl.connect("http://localhost:8888", "my-app", "maria-desktop")
         self.assertEqual(load(self.cfg(store)), "{ not json")   # left alone
 
