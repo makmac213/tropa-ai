@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A shorter README in Simplified Technical English.** The README is about half as long, with short sentences, one instruction for each step and the same term for the same thing. `docs/WRITING.md` gives the rules for all project text.
 - **Restart all.** A **Restart all** button in the Team view's settings bar restarts every agent at once, e.g. after turning Auto-approve on or off. Each agent picks up its conversation, and the room gets one note instead of one per agent.
 - **The Auto-approve switch is green when on**, like Auto-wake (it was amber).
 - **Each agent has its own settings.** Click an agent's name: its dialog now has a **Settings** box with switches and buttons for what its CLI offers. Every agent can ask for permission (or not) regardless of the team's auto-approve, and can start fresh on every restart. Claude Code agents also get **Effort** (Low to Max), a **Backup model** for when theirs is busy, and **Claude in Chrome**. Codex agents can be made **Read only**. **Apply** restarts the agent once it's idle, and it keeps its conversation. Run `tropa update` in older projects first.
