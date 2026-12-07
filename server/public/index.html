@@ -921,7 +921,6 @@
   .ts-sw .k { width: 32px; height: 18px; border-radius: 9px; background: var(--line); position: relative; flex: none; transition: background .15s; }
   .ts-sw .k::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
   .ts-sw[aria-checked="true"] .k { background: var(--fill-ok); } .ts-sw[aria-checked="true"] .k::after { transform: translateX(14px); background: #fff; }
-  .ts-sw[data-setapprove][aria-checked="true"] .k { background: var(--fill-warn); }
   .tbtn.ic { display: inline-grid; place-items: center; width: 30px; height: 28px; padding: 0; }
   .tbtn.ic.on { background: var(--accent-weak); border-color: var(--accent); color: var(--text); }
   .ts-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 6; width: 340px; max-height: 70vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line);
@@ -3314,8 +3313,9 @@
         <label class="ts-check" title="Hide agents idle for over ${INACTIVE_MIN} min (the lead and anyone waiting for you always show)"><input type="checkbox" data-hideinactive ${state.hideInactive ? 'checked' : ''}> Only active${state.hideInactive && h ? ` <span class="mut">· ${h} hidden</span>` : ''}</label>
         <span class="sp"></span>
         ${sw(`data-setwake="${paused ? 'auto' : 'paused'}"`, !paused, 'Auto-wake', paused ? 'Paused: nothing wakes the agents. Click to resume.' : 'Agents wake when a message is for them. Click to pause the room.')}
-        ${sw(`data-setapprove="${s.auto_approve ? 'off' : 'on'}"`, !!s.auto_approve, 'Auto-approve', s.auto_approve ? 'Agents run without asking; the watcher presses yes on any prompt. Restart agents to apply.' : 'Agents ask before risky actions, and you approve here. Restart agents to apply.')}
+        ${sw(`data-setapprove="${s.auto_approve ? 'off' : 'on'}"`, !!s.auto_approve, 'Auto-approve', s.auto_approve ? 'Agents run without asking; the watcher presses yes on any prompt. Click Restart all to apply.' : 'Agents ask before risky actions, and you approve here. Click Restart all to apply.')}
         <button class="tbtn" data-wake="*" ${t.watching ? '' : 'disabled'}>Wake all</button>
+        <button class="tbtn" data-restartall ${t.watching && (t.agents || []).length ? '' : 'disabled'} title="Stop and start every agent's CLI, e.g. after changing Auto-approve. Each picks up its conversation.">Restart all</button>
         <button class="tbtn pri" data-addagent>Add agent</button>
         <button type="button" class="tbtn ic ${state.teamSettings ? 'on' : ''}" data-teamsettings aria-expanded="${!!state.teamSettings}" aria-label="Team settings" title="Team settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
       </div>
@@ -4607,6 +4607,15 @@
       catch (err) { rm.textContent = 'Failed'; rm.disabled = false; alertInline(err.message); }
       return;
     }
+    const ra = e.target.closest('[data-restartall]');
+    if (ra) {
+      const n = (state.team[state.current]?.agents || []).length;
+      if (!confirm(`Restart all ${n} agents? Each CLI is stopped and started again with the team's current settings, and picks up its conversation where it left off. Anything they're doing right now is cut off.`)) return;
+      ra.disabled = true;
+      try { await api(`/rooms/${encodeURIComponent(state.current)}/restart`, { method: 'POST', body: {} }); ra.textContent = '↻ Restarting'; }
+      catch (err) { ra.textContent = 'Failed'; alertInline(err.message); }
+      setTimeout(() => { ra.textContent = 'Restart all'; ra.disabled = false; }, 5000); return;
+    }
     const rs = e.target.closest('[data-restart]');
     if (rs) {
       if (!confirm(`Restart ${rs.dataset.restart}? Its CLI is stopped and started again (it picks up its conversation where it left off). Anything it's doing right now is cut off.`)) return;
@@ -4628,7 +4637,7 @@
     const sa2 = e.target.closest('[data-setapprove]');
     if (sa2) {
       const on = sa2.dataset.setapprove === 'on';
-      if (on && !confirm('Turn on auto-approve for this team?\n\nAgents will run commands, edit files and use tools without asking. The secret scan on commits and the guardrail rules stay on, but nothing waits for your OK.\n\nRestart the agents (tropa panel → 3) so their CLIs start in no-prompt mode; until then the watcher presses "yes" on prompts for you.')) return;
+      if (on && !confirm('Turn on auto-approve for this team?\n\nAgents will run commands, edit files and use tools without asking. The secret scan on commits and the guardrail rules stay on, but nothing waits for your OK.\n\nClick Restart all afterwards so their CLIs start in no-prompt mode; until then the watcher presses "yes" on prompts for you.')) return;
       patchWake({ auto_approve: on }); return;
     }
     const t = e.target.closest('[data-room],[data-read],[data-reply],[data-copy],[data-del],[data-jump],[data-del-agent],[data-edit-agent],#older,#cancelReply');

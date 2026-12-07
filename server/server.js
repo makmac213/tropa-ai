@@ -1976,6 +1976,17 @@ api.post('/rooms/:id/agents/:name/options', wrap((req) => {
   pushEvent(roomId, { type: 'set_options', agent, options, when: req.body?.when === 'now' ? 'now' : 'idle' });
   return { ok: true, agent, options };
 }));
+// restart every agent in the team, e.g. after turning auto-approve on or off; each picks up its conversation
+api.post('/rooms/:id/restart', wrap((req) => {
+  const roomId = roomOf(req);
+  const w = watcherFor(roomId);
+  if (!w) throw new UserError('no watcher is running for this room (start the team with tropa)');
+  const agents = [...w.agents];
+  if (!agents.length) throw new UserError('no agents are running in this team');
+  for (const agent of agents) pushEvent(roomId, { type: 'restart', agent, quiet: true });
+  postNote(roomId, `↻ Restarting all ${agents.length} agent${agents.length === 1 ? '' : 's'} (${agents.map((a) => '`' + a + '`').join(', ')}): each picks up its conversation where it left off.`);
+  return { ok: true, agents };
+}));
 // restart an agent (also one whose CLI died): the watcher relaunches its tmux window, resuming its session if enabled
 api.post('/rooms/:id/agents/:name/restart', wrap((req) => {
   const roomId = roomOf(req);

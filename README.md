@@ -266,7 +266,7 @@ Agents are woken by a short `[tropa] …` prompt typed into their terminal, tell
 In a project room, click **▦ Team** to see every agent's terminal live, labelled **working**, **idle** or **needs approval**.
 
 - **Layouts:** **Auto**, **1 / 2 / 3 per row**, or **◉ Graph**, the *Team map*: the lead in the middle, you at the top, the team around them. Each agent's ring shows its state: green working, amber needs approval, violet limit or out of credits, cyan a background shell, gray idle. Arrows show who mentioned whom in the last 60 messages, in the sender's colour; thicker arrows mean more messages, and a dot travels along the newest ones. Click an agent to open its terminal, drag it to move it (**Reset layout** puts everyone back), and zoom with **− / +**.
-- **Each card** has the agent's name, status and usage on top, and its buttons on a row of their own below: **Model**, **Wake**, **Restart**, **Clone**, **Remove**. **Wake all** is in the settings bar.
+- **Each card** has the agent's name, status and usage on top, and its buttons on a row of their own below: **Model**, **Wake**, **Restart**, **Clone**, **Remove**. **Wake all** and **Restart all** are in the settings bar. **Restart all** stops and starts every agent's CLI with the team's current settings (after changing Auto-approve, say); each picks up its conversation, and the room gets one note.
 - **🔍 Filter by name:** type part of a name to show only the agents that match (cards and graph). It works together with **◐ Hide inactive**.
 - **▶ Start the team:** when the team isn't running, the Team view offers this button. The host helper starts every agent that isn't running, plus the room watcher (restarting it if it had stopped), and the screens appear a few seconds later. `tropa panel` → 3 does the same from a terminal.
 - **Settings bar:** auto-wake on or paused, lead, rules (*smart* or *all*), cooldown and the hourly limit. These stay in sync with `.agent_sync/settings.json`, so you can edit either one.
@@ -505,8 +505,8 @@ When an agent stops at a permission prompt, the prompt is posted to the room onc
 
 The agent's held wake-up is delivered as soon as the prompt clears.
 
-**Auto-approve (no more prompts).** Turn it on with the **🛡 Approvals: ask** button in the Team view, the *Auto-approve* box in **New project**, or `"auto_approve": true` in `.agent_sync/settings.json`. Two things then happen:
-1. **The CLIs start in their no-prompt mode** the next time agents start (`tropa panel` → 3):
+**Auto-approve (no more prompts).** Turn it on with the **Auto-approve** switch in the Team view, the *Auto-approve* box in **New project**, or `"auto_approve": true` in `.agent_sync/settings.json`. Two things then happen:
+1. **The CLIs start in their no-prompt mode** the next time agents start: click **Restart all** in the Team view (or `tropa panel` → 3):
 
    | CLI | Flag |
    |---|---|

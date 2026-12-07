@@ -50,3 +50,13 @@ test('settings reach the watcher, cleaned for the agent\'s CLI', async () => {
   assert.deepEqual(evs.map((e) => [e.agent, e.when]), [['ada', 'idle'], ['cody', 'idle']]);
   assert.equal((await req(`/api/rooms/${R}/agents/nobody/options`, { method: 'POST', body: { options: {} } })).status, 400);
 });
+
+test('Restart all restarts every agent, quietly, with one note in the room', async () => {
+  await poll(['agent_options']);
+  const r = await (await req(`/api/rooms/${R}/restart`, { method: 'POST', body: {} })).json();
+  assert.deepEqual(r.agents, ['ada', 'cody']);
+  const evs = (await poll(['agent_options'])).filter((e) => e.type === 'restart');
+  assert.deepEqual(evs.map((e) => [e.agent, e.quiet]), [['ada', true], ['cody', true]]);
+  const msgs = await (await req(`/api/rooms/${R}/messages`)).json();
+  assert.ok(msgs.some((m) => /Restarting all 2 agents/.test(m.content)));
+});
