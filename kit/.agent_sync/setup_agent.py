@@ -13,6 +13,7 @@ TOOL: claude | opencode | qwen | codex | gemini
 import glob, json, os, re, subprocess, sys
 import config
 import ollama_local
+import agent_opts
 
 PROVIDERS = {"claude": "Claude Code", "opencode": "OpenCode", "qwen": "Qwen Code", "codex": "Codex", "gemini": "Gemini CLI"}
 
@@ -490,7 +491,7 @@ It was typed by the room watcher, not by {cfg['human']}. Read the room. If a mes
                               "additionalDirectories": list(dict.fromkeys([cfg["root"], code_root(cfg)])),
                               "deny": ["AskUserQuestion"] + (GUARD_DENY if guardrails_on(cfg) else [])},   # questions go to the room
               **({"env": claude_env(cfg)} if claude_env(cfg) else {})})
-        claude_bypass_consent(ws, cfg.get("auto_approve") in (True, "true", 1, "1"))
+        claude_bypass_consent(ws, agent_opts.auto_on(cfg, a))
     elif tool == "opencode":
         # OpenCode runs from the project folder with OPENCODE_CONFIG pointing here,
         # so it picks up the root AGENTS.md itself and can edit project files.
@@ -502,7 +503,7 @@ It was typed by the room watcher, not by {cfg['human']}. Read the room. If a mes
                                           "models": {local_model(a): {"name": local_model(a)}}}}} if local_model(a) else {}),
               # in a project left untouched it runs in the code folder, whose AGENTS.md is the project's own: add the team's
               "instructions": ([rules] if cfg.get("code_dir") else []) + [team, os.path.join(ws, "AGENT.md")],
-              "permission": {**({"edit": "allow", "bash": "allow", "webfetch": "allow"} if cfg.get("auto_approve") in (True, "true", 1) else {}),
+              "permission": {**({"edit": "allow", "bash": "allow", "webfetch": "allow"} if agent_opts.auto_on(cfg, a) else {}),
                              "question": "deny"},   # its ask-the-user dialog only shows in the terminal; questions go to the room
               "mcp": {"tropa": {"type": "remote", "url": mcp_url, "enabled": True},
                       **{c["id"]: {"type": "remote", "url": url, "enabled": True,

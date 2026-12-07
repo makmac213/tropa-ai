@@ -27,6 +27,7 @@ import hashlib, json, os, re, stat, subprocess, sys, threading, time, urllib.par
 sys.dont_write_bytecode = True
 import config
 import reap
+import agent_opts
 try:
     import team_skills
 except ImportError:   # mid `tropa update`, like slash below
@@ -408,7 +409,13 @@ def auth_alert(cfg, a, line):
             f"Agents then use a year-long token instead of a login that expires when several sessions refresh it at once.")
 
 
-def auto_on(cfg):
+def auto_on(cfg, a=None):
+    """Auto-approve for agent a: its own setting from the agent dialog (agent.json "options"), else the team's."""
+    if a:
+        try:
+            return agent_opts.auto_on(cfg, agent_opts.load(cfg, a)[0])
+        except (OSError, ValueError):
+            pass
     return cfg.get("auto_approve") in (True, "true", 1, "1")
 
 
@@ -664,6 +671,7 @@ class Watcher:
         self.reconnected = {}   # agent -> time we last restarted it because its tropa connection was lost
         self.dismissed = {}     # agent -> (pop-up pattern, last press time, presses)
         self.model_switch = {}  # agent -> new model, applied once the agent is idle
+        self.option_change = {}  # agent -> its new settings from the agent dialog, applied once it's idle
         self.renames = {}       # agent -> new name, applied once the agent is idle
         self.sent_panes = {}    # agent -> (text, state) last sent
         self.last_pane_post = 0
@@ -706,7 +714,8 @@ class Watcher:
         r = http(self.cfg, "/watch/poll", {"room": self.cfg["room"], "agents": agents,
                                            "tmux_session": self.cfg["tmux_session"],
                                            "settings": local, "settings_changed": changed,
-                                           "timeout": timeout, "caps": ["rename_agent", "keys", "activity"] + (["slash"] if slash else []) + (["skills"] if team_skills else [])}, timeout=timeout + 10)
+                                           "profiles": self.profiles(agents),
+                                           "timeout": timeout, "caps": ["rename_agent", "keys", "activity", "agent_options"] + (["slash"] if slash else []) + (["skills"] if team_skills else [])}, timeout=timeout + 10)
         server = routing(r.get("settings") or {})
         self.paused = {str(k).lower() for k in ((r.get("settings") or {}).get("paused_agents") or {})}   # taken off work in TropaAI
         if changed:
@@ -735,6 +744,16 @@ class Watcher:
             reap.reap(self.cfg)   # the agents' dev servers and shells, which outlive their tmux windows
             subprocess.run(["tmux", "kill-session", "-t", self.cfg["tmux_session"]], check=False)   # ends this watcher too
             sys.exit(0)
+        if ev.get("type") == "set_options":
+            if not a:
+                say(self.cfg, f"@{self.cfg['human']} no running agent named `{ev.get('agent')}`."); return
+            self.option_change[a] = ev.get("options") if isinstance(ev.get("options"), dict) else {}
+            st = (self.panes.get(a) or {}).get("state")
+            if ev.get("when") == "now" or st in (None, "idle"):
+                self.apply_options(a)
+            else:
+                say(self.cfg, f"⚙ `{a}`'s new settings apply as soon as it's idle (so its current step isn't cut off).")
+            return
         if ev.get("type") == "set_model":
             if not a:
                 say(self.cfg, f"@{self.cfg['human']} no running agent named `{ev.get('agent')}`."); return
@@ -872,7 +891,7 @@ class Watcher:
         prompt = approval_prompt(self.cfg, a)
         if prompt:
             self.held[a] = text
-            if self.alerted.get(a) != prompt[0] and not auto_on(self.cfg):
+            if self.alerted.get(a) != prompt[0] and not auto_on(self.cfg, a):
                 say(self.cfg, approval_alert(self.cfg, a, prompt[1]))
                 self.alerted[a] = prompt[0]
             log(f"{a} is on an approval prompt; wake held")
@@ -1193,7 +1212,7 @@ class Watcher:
                     say(self.cfg, f"@{self.cfg['human']} `{a}` is waiting on Claude's \"trust this folder\" question in its terminal "
                                   f"(`tmux attach -t {self.cfg['tmux_session']}`). Choose Yes, or it runs without the tropa tool.")
                 continue
-            if bypass_dialog(rows) and auto_on(self.cfg):
+            if bypass_dialog(rows) and auto_on(self.cfg, a):
                 keys = menu_keys(rows, r"^yes, i accept")
                 if keys and time.time() - self.dismissed.get("bypass:" + a, (0,))[0] > 10:
                     self.dismissed["bypass:" + a] = (time.time(),)
@@ -1222,7 +1241,7 @@ class Watcher:
             sig, at, n = self.auto_pressed.get(a, ("", 0, 0))
             same = prompt and sig == prompt[0]
             # same prompt again after a few seconds = the same command asked twice; give up after 3 tries
-            if prompt and auto_on(self.cfg) and (not same or (now - at > 4 and n < 3)):
+            if prompt and auto_on(self.cfg, a) and (not same or (now - at > 4 and n < 3)):
                 keys = self.cfg["approval_keys"].get(agent_tool(self.cfg, a), {}).get("yes")
                 if keys:
                     press(self.cfg, a, keys)
@@ -1292,6 +1311,8 @@ class Watcher:
                 continue
             if state == "idle" and a in self.model_switch and not popup:
                 self.switch_model(a)
+            if state == "idle" and a in self.option_change and not popup:
+                self.apply_options(a)
             if state == "idle" and a in self.renames and not popup:
                 self.rename(a, self.renames.pop(a))
                 continue
@@ -1353,6 +1374,43 @@ class Watcher:
         else:
             say(self.cfg, f"✏️ `{old}` → `{new}` on this machine: {out}.")
         self.last_capture = 0
+
+    def profiles(self, agents):
+        """Each agent's CLI and its own settings (agent.json "options"), for TropaAI's agent dialog."""
+        out = {}
+        for a in agents:
+            try:
+                ag, _ = agent_opts.load(self.cfg, a)
+            except (OSError, ValueError):
+                continue
+            tool = ag.get("tool", "claude")
+            out[a] = {"tool": tool, "options": agent_opts.options(ag)}
+            if a in self.option_change:   # saved in the dialog, waiting for the agent to be idle
+                out[a].update(options=agent_opts.clean(self.option_change[a], tool), pending=True)
+        return out
+
+    def apply_options(self, a):
+        """Save an agent's settings from the agent dialog and restart it with them (its conversation carries on)."""
+        new = self.option_change.pop(a, None)
+        if new is None:
+            return
+        try:
+            ag, path = agent_opts.load(self.cfg, a)
+        except (OSError, ValueError) as e:
+            say(self.cfg, f"@{self.cfg['human']} couldn't change `{a}`'s settings: {e}"); return
+        tool = ag.get("tool", "claude")
+        old, ag["options"] = agent_opts.options(ag), agent_opts.clean(new, tool)
+        if not ag["options"]:
+            del ag["options"]
+        with open(path, "w") as f:
+            json.dump(ag, f, indent=2)
+        now = agent_opts.options(ag)
+        if now == old:
+            return
+        self.restart(a, quiet=True)
+        fresh = now.get("resume") is False or not agent_opts.resume_on(self.cfg, ag)
+        say(self.cfg, f"⚙ `{a}` now runs with {agent_opts.describe(now, tool)}: restarted, "
+                      + ("with a fresh conversation." if fresh else "and it picks up its conversation where it left off."))
 
     def switch_model(self, a):
         new = self.model_switch.pop(a, None)

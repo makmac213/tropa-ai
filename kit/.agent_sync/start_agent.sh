@@ -49,8 +49,13 @@ exec_agent() {
     tool=$(field agent.json tool); model=$(field agent.json model)
     role=$(field agent.json role); provider=$(field agent.json provider)
     project=$(cfg project); room=$(cfg room); history=$(cfg history_limit)
-    human=$(cfg human); docs=$(cfg docs_path); flags=$(cfg "tool_flags.$tool")
-    case "$(cfg auto_approve)" in True|true|1) flags=$(cfg "auto_approve_flags.$tool"); echo "⚡ auto-approve is on: $tool runs without permission prompts" ;; esac
+    human=$(cfg human); docs=$(cfg docs_path)
+    # the team's flags, with this agent's own settings from TropaAI's agent dialog (agent.json "options"; agent_opts.py)
+    local auto; auto=$(python3 "$HERE/agent_opts.py" auto "$name")
+    flags=$(python3 "$HERE/agent_opts.py" flags "$name") || flags=$(cfg "tool_flags.$tool")
+    [ "$auto" = on ] && echo "⚡ auto-approve is on: $tool runs without permission prompts"
+    local opts; opts=$(python3 "$HERE/agent_opts.py" show "$name" 2>/dev/null)
+    [ -n "$opts" ] && [ "$opts" != "{}" ] && echo "⚙ its own settings: $opts"
     local started; started=$(date +%s)
     # Local model through Ollama: model "ollama/<name>"
     local local_model="" ourl=""
@@ -81,7 +86,7 @@ exec_agent() {
     local boot="Startup: you are '$name' on the TropaAI chat. Call the tropa register tool with agent \"$name\", project \"$project\", provider \"$provider\", model set to your exact model id, and description \"$role\". Then read the last $history messages of room \"$room\" (read_messages with recent=true, limit=$history) to catch up; the chatroom is the team's memory. Project specs and docs are in $docs. Follow AGENTS.md: do not post an introduction or acknowledgement; act only if a message assigns you work (an @$name mention) or otherwise needs you. For assigned work: post a one-line plan, keep set_status current, and finish with a message that @mentions who is next (result, blocker or done). Never end a task silently."
     # Session resume: on a restart, continue the agent's previous conversation instead of starting blank.
     local resume=0 marker="$ws/.tropa-session"
-    case "$(cfg resume_sessions)" in False|false|0) ;; *) [ -f "$marker" ] && resume=1 ;; esac
+    [ "$(python3 "$HERE/agent_opts.py" resume "$name")" = on ] && [ -f "$marker" ] && resume=1
     local rboot="Restarted: your earlier conversation is above, so continue where you left off. If you were mid-task, post a one-line status first. $boot"
     run_cli "$resume"; local rc=$?
     if [ "$resume" = 1 ] && [ "$rc" != 0 ] && [ $(( $(date +%s) - started )) -lt 20 ]; then
@@ -116,7 +121,7 @@ run_cli() {
         opencode) ( cd "$CODE" || exit 1; local ochelp; ochelp=$(opencode --help 2>&1)
                     # OpenCode 2.x: a private server per agent (each has its own config + tropa identity), and --auto
                     case "$ochelp" in *--standalone*) flags="$flags --standalone" ;; esac
-                    case "$(cfg auto_approve)" in True|true|1) case "$ochelp" in *--auto*) flags="$flags --auto" ;; esac ;; esac
+                    [ "$auto" = on ] && case "$ochelp" in *--auto*) flags="$flags --auto" ;; esac
                     # OpenCode keeps sessions per folder; all its agents share the project folder, so only
                     # resume when this is the project's only OpenCode agent (otherwise it could pick up a teammate's).
                     if [ "$r" = 1 ] && case "$ochelp" in *--continue*) true ;; *) false ;; esac &&
