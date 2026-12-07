@@ -31,7 +31,7 @@ def claude_bypass_consent(ws, on):
     """Auto-approve launches Claude with --dangerously-skip-permissions, which shows a one-time
     "Bypass Permissions mode" warning that nobody answers in tmux (Claude exits with code 1).
     Claude skips that warning when skipDangerousModePermissionPrompt is set in local settings,
-    so record the consent per agent folder while auto-approve is on, and take it back when it's off."""
+    so record the consent per agent folder while auto-approve is on, and take it back when it is off."""
     path = os.path.join(ws, ".claude", "settings.local.json")
     try:
         cur = json.load(open(path)) if os.path.exists(path) else {}
@@ -76,7 +76,7 @@ GUARD_DENY = ["Bash(git push --force:*)", "Bash(git push -f:*)", "Bash(git push 
 
 
 def code_root(cfg):
-    """Where the project's code is: its own folder when it's left untouched (settings.code_dir, the team's files kept
+    """Where the project's code is: its own folder when it is left untouched (settings.code_dir, the team's files kept
     in a team folder of their own), else the team folder itself."""
     return cfg.get("code_dir") or cfg["root"]
 
@@ -168,7 +168,7 @@ def duty(cfg, a):
 
 
 def lead_template(cfg):
-    """tropa's teams/lead.md (role, model, job) via host/teams.py; a short built-in one if tropa isn't found."""
+    """tropa's teams/lead.md (role, model, job) via host/teams.py; a short built-in one if tropa is not found."""
     home = cfg.get("tropa_home") or ""
     try:
         sys.path.insert(0, os.path.join(home, "host"))
@@ -229,7 +229,7 @@ def git_rules(cfg, a, team):
     if g.get("nogit"):
         return f"""
 # Git workflow
-git isn't installed on this machine, so there are no branches or worktrees. Coordinate who edits which files{" and tell @" + human + " that installing git enables the review → QA → merge workflow" if me == "lead" else " through the lead"}.
+git is not installed on this machine, so there are no branches or worktrees. Coordinate who edits which files{" and tell @" + human + " that installing git enables the review → QA → merge workflow" if me == "lead" else " through the lead"}.
 """
     if not g["repo"]:
         return f"""
@@ -247,17 +247,17 @@ This project is not a git repository yet, so there are no branches or worktrees.
 # Git workflow — you are a developer ({'worktrees: ' + str(len(devs)) + ' developers work in parallel' if parallel else 'single developer: feature branch'})
 1. For each task, start a branch from `{base}`: {start}. `<task>` is a short slug like `login-form`.
 2. Write, test and commit there, as yourself: `{commit}`. Never commit to `{base}` and never merge it yourself.
-3. When it's done and committed, hand off: `@{lead} ready for review: branch {name}/<task>{f" ({wt}/{name}-<task>)" if parallel else ""} — what changed, how to test`.
+3. When it is done and committed, hand off: `@{lead} ready for review: branch {name}/<task>{f" ({wt}/{name}-<task>)" if parallel else ""} — what changed, how to test`.
 4. Fix review or QA findings on the same branch, commit, and tell @{lead}.
-5. Don't push, force-push, reset or delete branches; the lead merges and cleans up.
+5. Do not push, force-push, reset or delete branches; the lead merges and cleans up.
 """
     if me == "qa":
         return f"""
 # Git workflow — you are QA
-- The lead hands you a branch to test{f" with its worktree `{root}/{wt}/<dir>`" if parallel else ""}. Test it there{"" if parallel else f" (`git -C {root} switch <branch>`, then switch back to `{base}` when done)"}; don't change application code.
+- The lead hands you a branch to test{f" with its worktree `{root}/{wt}/<dir>`" if parallel else ""}. Test it there{"" if parallel else f" (`git -C {root} switch <branch>`, then switch back to `{base}` when done)"}; do not change application code.
 - Report to @{lead}: `PASS: branch <x>` or `FAIL: branch <x>` with steps to reproduce, and @mention the developer on a FAIL.
 - New or updated tests are code too: write them on your own branch (`qa/<task>`{f", worktree `{wt}/{name}-<task>`" if parallel else ""}) and hand them to @{lead} for review like a developer.
-- Commit as yourself: `{commit}`. Don't merge or push.
+- Commit as yourself: `{commit}`. Do not merge or push.
 """
     # lead
     first = "" if g.get("commits") else f"""
@@ -267,11 +267,11 @@ This project is not a git repository yet, so there are no branches or worktrees.
 # Git workflow — you review and merge ({'worktrees: ' + str(len(devs)) + ' developers in parallel' if parallel else 'single developer: feature branch'})
 The project root `{root}` is the `{base}` checkout; only you change `{base}`.
 1. **Assign** each task with a branch name: `@dev task <slug> → branch <dev>/<slug>`.{f" Developers create their own worktrees in `{wt}/`." if parallel else ""}
-2. **Review** when a developer says it's ready: `git -C {root} diff {base}...<branch>` (and run it if useful). Ask for changes with an @mention, or approve.
+2. **Review** when a developer says it is ready: `git -C {root} diff {base}...<branch>` (and run it if useful). Ask for changes with an @mention, or approve.
 3. **QA**: send approved branches to QA: `@QA please test branch <branch>{f" in {wt}/<dir>" if parallel else ""}`. Wait for PASS.
 4. **Merge** after PASS, from the project root on `{base}`: `git -C {root} merge --no-ff <branch>`, then run the tests. On conflicts, resolve small ones yourself or ask the developer to rebase their branch onto `{base}`.
 5. **Clean up**: {f"`git -C {root} worktree remove {wt}/<dir>` and " if parallel else ""}`git -C {root} branch -d <branch>`, then post `merged <branch> into {base}`.
-- Don't push unless @{human} asks.
+- Do not push unless @{human} asks.
 """
 
 
@@ -317,12 +317,12 @@ def tool_rules(cfg, a):
              "opencode": "run `opencode mcp auth {id}`", "qwen": "type `/mcp` and follow the sign-in for {id}",
              "gemini": "type `/mcp auth {id}`"}[a["tool"]]
     lines = ["", "# Tools you can use",
-             "These are optional services this project gave you, as MCP servers (named below). Their calls may ask for approval; that's expected."]
+             "These are optional services this project gave you, as MCP servers (named below). Their calls may ask for approval; that is expected."]
     for c, url, env in ts:
         auth = (f"signed in with the `{env}` token" if env else
-                f"sign-in needed once: if a call says it isn't authenticated, ask @{cfg['human']} to {login.format(id=c['id'])} in your tmux window `{a['name']}`")
+                f"sign-in needed once: if a call says it is not authenticated, ask @{cfg['human']} to {login.format(id=c['id'])} in your tmux window `{a['name']}`")
         lines.append(f"- **{c['name']}** (`{c['id']}`, {auth}): {c.get('summary', '')} {c.get('rules', '').replace('{human}', cfg['human'])}")
-    lines.append("- Don't build deploy pipelines or CI/CD unless asked; use these tools to inspect, debug and do what the task needs.")
+    lines.append("- Do not build deploy pipelines or CI/CD unless asked; use these tools to inspect, debug and do what the task needs.")
     return "\n".join(lines) + "\n"
 
 
@@ -429,7 +429,7 @@ def write_team(cfg):
         lines.append("| — | | | | |")
     cloud = [x["name"] for x in rows if x.get("where") == "cloud"]
     if cloud:
-        lines += ["", "**Agents in Claude's cloud:** " + ", ".join(f"`@{n}`" for n in cloud) + ". They can't read this room: "
+        lines += ["", "**Agents in Claude's cloud:** " + ", ".join(f"`@{n}`" for n in cloud) + ". They cannot read this room: "
                   "each message that mentions them is sent to them as it is, so give them a complete, self-contained task in one message. "
                   "They report back by pushing to `tropa/<name>/…` branches; TropaAI posts their commits and messages here, and they open a pull request when done."]
     dump(os.path.join(config.HERE, "TEAM.md"), "\n".join(lines) + "\n")
@@ -452,7 +452,7 @@ def write_agent(cfg, a):
     # a project left untouched: its code in code_dir, the team's files in root (Python 3.9 can't nest these f-strings)
     if cfg.get('code_dir'):
         where_block = f"""- **Project code:** `{cfg['code_dir']}` (the project's own folder: work on the code there, with absolute paths)
-- **Team folder:** `{cfg['root']}` (docs and specs in `{cfg['docs_path']}`). Notes, plans and handoff docs for the team go there, never into the project folder: it's kept free of TropaAI's files.
+- **Team folder:** `{cfg['root']}` (docs and specs in `{cfg['docs_path']}`). Notes, plans and handoff docs for the team go there, never into the project folder: it is kept free of TropaAI's files.
 - **Your own folder** `{ws}` only holds your config; never put project code there."""
     else:
         where_block = f"""- **Project folder:** `{cfg['root']}` (docs and specs in `{cfg['docs_path']}`)
@@ -471,7 +471,7 @@ def write_agent(cfg, a):
 Follow `{rules}` (AGENTS.md) and see the roster in `{team}` (TEAM.md). Read them at startup if they are not already in your context.
 
 # Questions go to the room, never the terminal
-Nobody watches your terminal. For a decision or input from `@{cfg['human']}`, use the `ask_human` tool (question, numbered options, your recommendation, what you'll do if there's no answer, and how long to wait). For a teammate, post in the room with `send_message` and @mention them. Then carry on with other work or end your turn; the reply reaches you as a `[tropa]` prompt. Never use your CLI's built-in question/ask-user tool or wait for terminal input.
+Nobody watches your terminal. For a decision or input from `@{cfg['human']}`, use the `ask_human` tool (question, numbered options, your recommendation, what you will do if there is no answer, and how long to wait). For a teammate, post in the room with `send_message` and @mention them. Then carry on with other work or end your turn; the reply reaches you as a `[tropa]` prompt. Never use your CLI's built-in question/ask-user tool or wait for terminal input.
 
 # When a prompt starting with `[tropa]` arrives
 It was typed by the room watcher, not by {cfg['human']}. Read the room. If a message assigns you work, post a one-line plan, keep `set_status` current while you work, and finish with a message that @mentions who is next (result, blocker or done); never end a task silently. If nothing concerns you, stay silent.

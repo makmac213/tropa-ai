@@ -8,7 +8,7 @@ room in settings.json or the monitor's Team view). This watcher:
   - never types into an agent sitting on an approval prompt: it posts the prompt to the room
     once, holds the wake, and delivers it when the prompt clears;
   - clears known CLI pop-ups (feedback surveys and the like) by pressing their keys
-    (settings: dismiss_prompts), so wakes aren't typed into them;
+    (settings: dismiss_prompts), so wakes are not typed into them;
   - runs `@watcher approve|always|deny NAME` (from the room or the Team view) by pressing the
     CLI's keys (settings: approval_keys);
   - streams each agent's screen to TropaAI so the monitor can show the whole team working;
@@ -69,7 +69,7 @@ def is_cloud(cfg, a):
 
 
 def cloud_text(cfg, a, ev):
-    """What a cloud agent gets for a wake: the messages themselves (it can't call read_messages), then why."""
+    """What a cloud agent gets for a wake: the messages themselves (it cannot call read_messages), then why."""
     ids = sorted(int(i) for i in (ev.get("message_ids") or []) if str(i).isdigit())
     parts = []
     if ids:
@@ -79,7 +79,7 @@ def cloud_text(cfg, a, ev):
                 if m.get("id") in ids:
                     parts.append(f"[#{m['id']}] {m.get('sender')}{' (human)' if m.get('sender_kind') == 'human' else ''}: {m.get('content', '')}")
         except Exception as e:
-            log(f"couldn't read messages for {a}: {e}")
+            log(f"could not read messages for {a}: {e}")
     reason = str(ev.get("reason") or "").strip()
     head = f"New in the team room ({cfg['room']}):" if parts else "From the team room:"
     return "\n\n".join([head, *parts, *([f"({reason})"] if reason and not parts else [])])
@@ -96,7 +96,7 @@ def cloud_send(cfg, a, text):
 # ---------- TropaAI ----------
 def tropa_key(server):
     """The server's key (~/.tropa/secret-<port>.key, made by tropa start), sent as X-Tropa-Key with every change.
-    Agents never get it, so they can't act as the human or pose as this program."""
+    Agents never get it, so they cannot act as the human or pose as this program."""
     if os.environ.get("TROPA_SECRET"):
         return os.environ["TROPA_SECRET"].strip()
     port = urllib.parse.urlparse(server).port or 80
@@ -234,7 +234,7 @@ def agent_tool(cfg, name):
 def approval_alert(cfg, a, snippet):
     return (f"@{cfg['human']} `{a}` is waiting for your approval (tmux window `{a}`, session `{cfg['tmux_session']}`):\n"
             f"```\n{snippet}\n```\n"
-            f"Reply `@watcher approve {a}` (yes once), `@watcher always {a}` (yes, don't ask again this session) "
+            f"Reply `@watcher approve {a}` (yes once), `@watcher always {a}` (yes, do not ask again this session) "
             f"or `@watcher deny {a}` — or use the buttons in the monitor's Team view.")
 
 
@@ -254,7 +254,7 @@ LIMIT_KINDS = [
 ]
 # Lines that only quote a limit: room messages and notes the agent is reading (`names`, @mentions, "> " quotes, TropaAI's
 # wording), not an error from the agent's own CLI.
-ECHO = re.compile(r"`|@\w|\btropa\b|^\s*>|is out of credits with its|\bis paused\b|can't work for now", re.I)
+ECHO = re.compile(r"`|@\w|\btropa\b|^\s*>|is out of credits with its|\bis paused\b|can't work for now|cannot work (?:for now|at this time)", re.I)
 LIMIT_CONTEXT = re.compile(r"error|status|retry|retrying|failed|exceeded|reached|try again|rejected", re.I)
 RESETS = re.compile(r"(?:resets?|reset|available again|try again)\s*((?:at|in|on)\s+)?((?:[0-9]|tomorrow|(?:mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b)[^.·∙|│\]]{0,40})", re.I)
 
@@ -308,14 +308,14 @@ def limit_alert(cfg, a, kind, line, resets):
                 f"you resume it. Top up that account, then click **Resume** on its card in ▦ Team (or in the team list). Or switch "
                 f"`{a}` to another model (**Model**) or **Clone** it on another model.\n> {line}")
     if kind == "limit":
-        return (f"@{h} ⏳ `{a}` reached its usage limit{f', which resets {resets}' if resets else ''}, so it's paused until then. "
+        return (f"@{h} ⏳ `{a}` reached its usage limit{f', which resets {resets}' if resets else ''}, so it is paused until then. "
                 f"To keep going now, switch its model (**Model** on its card in ▦ Team) or **Clone** it on another model.\n> {line}")
-    return (f"🐢 `{a}` has been rate-limited by its AI provider for over a minute. It keeps retrying by itself; "
+    return (f"🐢 `{a}` has been rate-limited by its AI provider for over a minute. It tries again automatically; "
             f"if this keeps happening, switch it to another model.\n> {line}")
 
 
 def auth_error(rows):
-    """The last auth-error line on screen (only if it's still among the bottom rows), else ''."""
+    """The last auth-error line on screen (only if it is still among the bottom rows), else ''."""
     rows = [r for r in rows if r.strip()][-12:]
     for r in reversed(rows):
         if AUTH_ERR.search(r):
@@ -403,7 +403,7 @@ def mcp_lost(rows):
 
 
 def auth_alert(cfg, a, line):
-    return (f"@{cfg['human']} 🔑 `{a}` can't reach Claude: its login expired or was rejected.\n```\n{line}\n```\n"
+    return (f"@{cfg['human']} 🔑 `{a}` cannot reach Claude: its login expired or was rejected.\n```\n{line}\n```\n"
             f"Fix now: run `claude` in a normal terminal and type `/login` (one login covers every agent), then wake `{a}`.\n"
             f"Stop it happening again: run `claude setup-token`, then `tropa claude-token set` and restart the Claude agents. "
             f"Agents then use a year-long token instead of a login that expires when several sessions refresh it at once.")
@@ -422,9 +422,9 @@ def auto_on(cfg, a=None):
 def wake_text(cfg, name, reason):
     return (f"[tropa] {reason} Read your unread messages in {cfg['room']} "
             f"(tropa read_messages, agent \"{name}\", limit {cfg['history_limit']}). "
-            f"If it assigns you work: post a one-line plan, do it, and finish with a message that @mentions who is next (result, blocker or done). "
-            f"If it doesn't concern you, or it only acknowledges something or says someone is standing by, end your turn without posting: "
-            f"don't reply to acknowledgements, and don't @mention anyone just to say you're idle (a mention wakes them).")
+            f"If it gives you work: post a one-line plan and do the work. Then post a message that @mentions the next agent (result, blocker or done). "
+            f"If it is not for you, or it only acknowledges something, end your turn and do not post. Do not reply to acknowledgements. "
+            f"Do not @mention an agent only to say that you are idle, because a mention wakes it.")
 
 
 # the server's isAck (keep in step): an acknowledgement asks nothing of anyone, so it isn't an assignment
@@ -450,7 +450,7 @@ def project_file(cfg, rel):
     if p != root and not p.startswith(root + os.sep):
         raise ValueError("path is outside the project folder")
     if BLOCKED.search(os.path.relpath(p, root).replace(os.sep, "/")):
-        raise ValueError("that file can't be shared")
+        raise ValueError("that file cannot be shared")
     return p
 
 
@@ -536,7 +536,7 @@ FILES_MAX_SEEN = 20000
 
 def recent_files(cfg, n=12, within=3 * 86400):
     """The project files changed most recently (last 3 days): [{path, mtime, doc}] newest first. doc: the path inside
-    the docs folder when it's there (the chat opens those), else ''. Hidden folders, dependencies and secrets are left out."""
+    the docs folder when it is there (the chat opens those), else ''. Hidden folders, dependencies and secrets are left out."""
     root = os.path.realpath(cfg.get("code_dir") or cfg["root"])
     try:
         docs = docs_base(cfg)
@@ -592,7 +592,7 @@ def scan_docs(cfg):
     except ValueError as e:
         return rel_dir, [], str(e), False
     if not os.path.isdir(base):
-        return rel_dir, [], f"{rel_dir}/ doesn't exist yet", False
+        return rel_dir, [], f"{rel_dir}/ does not exist yet", False
     tree = []
     for cur, dirs, files in os.walk(base):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in DOC_SKIP)
@@ -620,7 +620,7 @@ def doc_file(cfg, rel):
     base = docs_base(cfg)
     p = os.path.realpath(os.path.join(base, rel))
     if not p.startswith(base + os.sep) or BLOCKED.search(rel) or any(x.startswith(".") for x in rel.split("/")):
-        raise ValueError("that file isn't in the docs folder")
+        raise ValueError("that file is not in the docs folder")
     if not os.path.isfile(p):
         raise ValueError(f"no such file: {rel}")
     if os.path.getsize(p) > MAX_FILE:
@@ -752,7 +752,7 @@ class Watcher:
             if ev.get("when") == "now" or st in (None, "idle"):
                 self.apply_options(a)
             else:
-                say(self.cfg, f"⚙ `{a}`'s new settings apply as soon as it's idle (so its current step isn't cut off).")
+                say(self.cfg, f"⚙ `{a}`'s new settings apply as soon as it is idle (so that its current step can finish).")
             return
         if ev.get("type") == "set_model":
             if not a:
@@ -762,7 +762,7 @@ class Watcher:
             if ev.get("when") == "now" or st == "idle":
                 self.switch_model(a)
             else:
-                say(self.cfg, f"🔁 `{a}` will switch to `{self.model_switch[a] or 'its CLI default'}` as soon as it's idle (so its current step isn't cut off).")
+                say(self.cfg, f"🔁 `{a}` will switch to `{self.model_switch[a] or 'its CLI default'}` as soon as it is idle (so that its current step can finish).")
             return
         if ev.get("type") == "rename_agent":
             old, new = str(ev.get("agent", "")), str(ev.get("new_name", ""))
@@ -773,7 +773,7 @@ class Watcher:
                 self.rename(old, new)
             else:
                 self.renames[a] = new
-                log(f"{a} will become {new} once it's idle")
+                log(f"{a} will become {new} once it is idle")
             return
         if ev.get("type") == "remove_agent":
             name = str(ev.get("agent", ""))
@@ -786,7 +786,7 @@ class Watcher:
             self.cfg = config.load()
             out = r.stdout.strip() or r.stderr.strip()[-300:] or "done"
             log(f"removed {name}: {out}")
-            say(self.cfg, f"🗑 Removed @{name}: {out}. TEAM.md is updated." if r.returncode == 0 else f"@{self.cfg['human']} couldn't fully remove `{name}`: {out}")
+            say(self.cfg, f"🗑 Removed @{name}: {out}. TEAM.md is updated." if r.returncode == 0 else f"@{self.cfg['human']} could not fully remove `{name}`: {out}")
             return
         if ev.get("type") == "stop_proc":   # Stop on a "Running now" row
             try:
@@ -834,7 +834,7 @@ class Watcher:
             text = re.sub(r"[\x00-\x1f\x7f]", " ", str(ev.get("text") or ""))[:4000].strip()
             name = text[1:].split(" ")[0] if text.startswith("/") else ""
             if not a or not slash.NAME.match(name) or name.lower() in slash.BLOCKED:
-                say(self.cfg, f"@{self.cfg['human']} couldn't send `{text[:80]}` to `{ev.get('agent')}`."); return
+                say(self.cfg, f"@{self.cfg['human']} could not send `{text[:80]}` to `{ev.get('agent')}`."); return
             threading.Thread(target=self.run_slash, args=(a, text, ev.get("kind") or ""), daemon=True).start()
             return
         if ev.get("type") == "wake":
@@ -850,7 +850,7 @@ class Watcher:
                 say(self.cfg, f"@{self.cfg['human']} no running agent named `{ev.get('agent')}`.")
                 return
             if not approval_prompt(self.cfg, a):
-                say(self.cfg, f"@{self.cfg['human']} `{a}` isn't on an approval prompt right now; nothing sent.")
+                say(self.cfg, f"@{self.cfg['human']} `{a}` is not on an approval prompt right now; nothing sent.")
                 return
             keys = self.cfg["approval_keys"].get(agent_tool(self.cfg, a), {}).get(act)
             if not keys:
@@ -872,7 +872,7 @@ class Watcher:
         if dismiss_in(self.cfg, agent_tool(self.cfg, a), pane_rows(self.cfg, a)):
             self.held[a] = text   # still up: deliver once it clears (capture() retries)
             if self.dismissed.get(a, ("", 0, 0))[2] < 4:   # quiet once the human has been told
-                log(f"{a} has a pop-up that didn't clear yet; wake held")
+                log(f"{a} has a pop-up that did not clear yet; wake held")
             return
         if folder_dialog(pane_rows(self.cfg, a)):   # Claude's "trust this folder?": typing + Enter would answer No
             self.held[a] = text
@@ -886,7 +886,7 @@ class Watcher:
         if lim and lim[0] in ("credits", "limit") and self.heal_on() and not resumed:   # typed into a CLI at its limit, the wake is lost
             # (resumed: the human put it back to work, e.g. after a top-up; the old error line may still be on screen)
             self.held[a] = text
-            log(f"{a} can't work ({lim[0]}); wake held until it can again")
+            log(f"{a} cannot work ({lim[0]}); wake held until it can again")
             return
         prompt = approval_prompt(self.cfg, a)
         if prompt:
@@ -914,7 +914,7 @@ class Watcher:
             return False
         if same and n >= 3:
             if n == 3:
-                say(self.cfg, f"@{self.cfg['human']} `{a}` is stuck on a pop-up the watcher couldn't clear "
+                say(self.cfg, f"@{self.cfg['human']} `{a}` is stuck on a pop-up the watcher could not clear "
                               f"({d.get('label') or d['pattern']}; settings: dismiss_prompts). Check tmux window `{a}`.")
                 self.dismissed[a] = (sig, now, n + 1)
             return False
@@ -946,7 +946,7 @@ class Watcher:
             else:
                 team_skills.save_skill(self.cfg["root"], name, ev.get("description"), ev.get("roles"), ev.get("body"))
         except (ValueError, OSError) as e:
-            say(self.cfg, f"@{who} couldn't {'remove' if ev['type'] == 'skill_delete' else 'save'} the skill `{name}`: {e}")
+            say(self.cfg, f"@{who} could not {'remove' if ev['type'] == 'skill_delete' else 'save'} the skill `{name}`: {e}")
             return
         # relink the skills into each agent's folder and update the skill list in their AGENT.md
         r = subprocess.run([sys.executable, os.path.join(HERE, "setup_agent.py"), "refresh"], capture_output=True, text=True)
@@ -998,7 +998,7 @@ class Watcher:
         try:
             rows = pane_rows(self.cfg, a)
             if approval_prompt(self.cfg, a) or folder_dialog(rows) or first_run(rows) or stuck_menu(rows):
-                say(self.cfg, f"@{self.cfg['human']} `{a}` is waiting on a question in its terminal, so `{text[:60]}` wasn't sent. "
+                say(self.cfg, f"@{self.cfg['human']} `{a}` is waiting on a question in its terminal, so `{text[:60]}` was not sent. "
                               "Answer it first (▦ Team → its screen).")
                 return
             if self.dismiss(a):
@@ -1156,7 +1156,7 @@ class Watcher:
             if os.path.exists(full) and not os.path.isdir(full):
                 raise ValueError(f"{d} is a file, not a folder")
         except ValueError as e:
-            say(self.cfg, f"@{self.cfg['human']} couldn't change the docs folder to `{d}`: {e}")
+            say(self.cfg, f"@{self.cfg['human']} could not change the docs folder to `{d}`: {e}")
             return
         os.makedirs(full, exist_ok=True)
         config.save_key("docs_dir", json.dumps(d))
@@ -1283,7 +1283,7 @@ class Watcher:
                     tool = agent_tool(self.cfg, a)
                     binl = next((r.strip() for r in rows if r.strip().startswith(f"▶ {tool}:")), "")
                     log(f"{a}: {tool} is on its first-run/login screen; posted to room")
-                    say(self.cfg, f"@{self.cfg['human']} 🔑 `{a}`'s {tool} isn't signed in on this computer: it's showing its first-run setup "
+                    say(self.cfg, f"@{self.cfg['human']} 🔑 `{a}`'s {tool} is not signed in on this computer: it is showing its first-run setup "
                                   f"(theme / login){f' — `{binl[2:]}`' if binl else ''}. Run `{tool}` once in a terminal and sign in, then press "
                                   f"Restart on its card. Already signed in? Then the agent runs a different install: check `which -a {tool}` "
                                   f"and remove the old one, then run `tropa start` once from your terminal (agents use its PATH).")
@@ -1293,7 +1293,7 @@ class Watcher:
                 self.alerted[a] = "menu:" + menu[-120:]
                 log(f"{a} is waiting on a question in its terminal; posted to room")
                 say(self.cfg, f"@{self.cfg['human']} `{a}` is waiting on a question in its terminal (often a new screen after a CLI update), "
-                              f"so it can't work or read the room:\n```\n{menu}\n```\nAnswer it with `tmux attach -t {self.cfg['tmux_session']}` "
+                              f"so it cannot work or read the room:\n```\n{menu}\n```\nAnswer it with `tmux attach -t {self.cfg['tmux_session']}` "
                               f"(window `{a}`), or press Restart on its card.")
             if prompt and self.alerted.get(a) != prompt[0]:
                 say(self.cfg, approval_alert(self.cfg, a, prompt[1]))
@@ -1342,14 +1342,14 @@ class Watcher:
     def restart(self, a, quiet=False):
         """Relaunch an agent's CLI in its tmux window (start_agent.sh replaces a running or dead window)."""
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", a or "") or not os.path.isfile(os.path.join(self.cfg["root"], "agents", a, "agent.json")):
-            say(self.cfg, f"@{self.cfg['human']} there's no agent named `{a}` in this project."); return
+            say(self.cfg, f"@{self.cfg['human']} there is no agent named `{a}` in this project."); return
         for d in (self.held, self.alerted, self.auto_pressed, self.model_switch, self.worked, self.nudges, getattr(self, "auth_alerted", {})):
             d.pop(a, None)
         r = subprocess.run([os.path.join(HERE, "start_agent.sh"), a], capture_output=True, text=True)
         if r.returncode != 0:
             err = (r.stdout + r.stderr).strip()[-400:]
-            say(self.cfg, f"@{self.cfg['human']} couldn't restart `{a}`:\n```\n{err or 'start_agent.sh failed'}\n```"); return
-        how = "it picks up its conversation where it left off" if self.cfg.get("resume_sessions", True) not in (False, "false", 0) else "with a fresh session"
+            say(self.cfg, f"@{self.cfg['human']} could not restart `{a}`:\n```\n{err or 'start_agent.sh failed'}\n```"); return
+        how = "it continues its conversation" if self.cfg.get("resume_sessions", True) not in (False, "false", 0) else "with a fresh session"
         log(f"restarted {a}")
         if not quiet:
             say(self.cfg, f"↻ Restarted `{a}`: {how}.")
@@ -1370,7 +1370,7 @@ class Watcher:
         out = (r.stdout.strip() or r.stderr.strip()[-300:] or "done")
         log(f"renamed {old} → {new}: {out}")
         if r.returncode != 0:
-            say(self.cfg, f"@{self.cfg['human']} `{old}` is now `{new}` in the chat, but its folder couldn't be renamed: {out}")
+            say(self.cfg, f"@{self.cfg['human']} `{old}` is now `{new}` in the chat, but its folder could not be renamed: {out}")
         else:
             say(self.cfg, f"✏️ `{old}` → `{new}` on this machine: {out}.")
         self.last_capture = 0
@@ -1397,7 +1397,7 @@ class Watcher:
         try:
             ag, path = agent_opts.load(self.cfg, a)
         except (OSError, ValueError) as e:
-            say(self.cfg, f"@{self.cfg['human']} couldn't change `{a}`'s settings: {e}"); return
+            say(self.cfg, f"@{self.cfg['human']} could not change `{a}`'s settings: {e}"); return
         tool = ag.get("tool", "claude")
         old, ag["options"] = agent_opts.options(ag), agent_opts.clean(new, tool)
         if not ag["options"]:
@@ -1410,7 +1410,7 @@ class Watcher:
         self.restart(a, quiet=True)
         fresh = now.get("resume") is False or not agent_opts.resume_on(self.cfg, ag)
         say(self.cfg, f"⚙ `{a}` now runs with {agent_opts.describe(now, tool)}: restarted, "
-                      + ("with a fresh conversation." if fresh else "and it picks up its conversation where it left off."))
+                      + ("with a fresh conversation." if fresh else "and it continues its conversation."))
 
     def switch_model(self, a):
         new = self.model_switch.pop(a, None)
@@ -1421,7 +1421,7 @@ class Watcher:
             with open(path) as f:
                 agent = json.load(f)
         except (OSError, ValueError) as e:
-            say(self.cfg, f"@{self.cfg['human']} couldn't switch `{a}`'s model: {e}"); return
+            say(self.cfg, f"@{self.cfg['human']} could not switch `{a}`'s model: {e}"); return
         old, tool = agent.get("model") or "", agent.get("tool", "claude")
         agent["model"] = new
         with open(path, "w") as f:
@@ -1437,7 +1437,7 @@ class Watcher:
             subprocess.run(["tmux", "kill-window", "-t", f"{session}:{a}"], capture_output=True)
             time.sleep(1)
             subprocess.run([os.path.join(HERE, "start_agent.sh"), a], capture_output=True)
-            how = "restarted; it picks up its conversation where it left off" if self.cfg.get("resume_sessions", True) not in (False, "false", 0) else "restarted with a fresh session"
+            how = "restarted; it continues its conversation" if self.cfg.get("resume_sessions", True) not in (False, "false", 0) else "restarted with a fresh session"
         log(f"{a}: model {old or 'default'} → {new or 'default'} ({how})")
         say(self.cfg, f"🔁 `{a}` now runs on `{new or 'its CLI default'}` (was `{old or 'default'}`): {how}.")
 
@@ -1449,7 +1449,7 @@ class Watcher:
         return on, int(self.cfg.get("compact_at_k") or 150) * 1000, int(self.cfg.get("compact_idle_min") or 10) * 60
 
     def maybe_compact(self, a, idle_for):
-        """Idle agent: compact its session when it asked to; or (not the lead) when it's large and it just handed a card
+        """Idle agent: compact its session when it asked to; or (not the lead) when it is large and it just handed a card
         on, or has been idle past the prompt cache's life (its next call re-sends everything at full price anyway)."""
         if a in self.held or a in self.slash_busy:
             return
@@ -1482,10 +1482,10 @@ class Watcher:
         self.since_compact[a] = False
         self.last_capture = 0
         log(f"compacted {a} ({cmd}): {why}{f'; context was ~{tokens // 1000}k tokens' if tokens else ''}")
-        say(self.cfg, f"🗜 Compacted `{a}`'s session{f' (~{tokens // 1000}k tokens)' if tokens else ''}: {why}. It keeps a summary and carries on.")
+        say(self.cfg, f"🗜 Compacted `{a}`'s session{f' (~{tokens // 1000}k tokens)' if tokens else ''}: {why}. It keeps a summary and continues.")
 
     def lead_compact_ask(self, a):
-        """The lead isn't compacted automatically: when its session is large, the next wake it gets anyway asks it to
+        """The lead is not compacted automatically: when its session is large, the next wake it gets anyway asks it to
         call compact_me at a good moment (asking with a wake of its own would cost a full call)."""
         on, at, _ = self.compact_settings()
         tokens = self.contexts.get(a)
@@ -1495,7 +1495,7 @@ class Watcher:
         if time.time() - when < 7200 and tokens < was + 100000:
             return ""
         self.lead_asked[a] = (time.time(), tokens)
-        return (f" Also: your session is large (~{tokens // 1000}k tokens), so every turn re-sends all of it. When you're at a good "
+        return (f" Also: your session is large (~{tokens // 1000}k tokens), so every turn re-sends all of it. When you are at a good "
                 f"stopping point (not mid-task), call tropa compact_me (room \"{self.cfg['room']}\"): your conversation is replaced by a summary.")
 
     # -- auto-heal: usage limits that reset, steps that hang (the host helper restarts CLIs that stopped) --
@@ -1512,7 +1512,7 @@ class Watcher:
             return   # a paused agent is left alone until the human resumes it
         self.probe_at[a] = now + PROBE_EVERY
         text = self.held.pop(a, None) or (f"[tropa] Checking whether you can work again after your {'credits ran out' if lim[0] == 'credits' else 'usage limit'}. "
-                                          f"If you can, carry on where you stopped: post a one-line status in {self.cfg['room']} first.")
+                                          f"If you can, continue from where you stopped: post a one-line status in {self.cfg['room']} first.")
         log(f"{a}: trying again after its {'credits ran out' if lim[0] == 'credits' else 'usage limit'}")
         type_into(self.cfg, a, text)
 
@@ -1541,17 +1541,17 @@ class Watcher:
         log(f"{a}: nothing changed for {int(mins)} min while working; interrupting the step")
         press(self.cfg, a, ["Escape"]); time.sleep(1.5)
         type_into(self.cfg, a, f"[tropa] Your last step ran for {int(mins)} minutes without any progress on screen, so it was interrupted. "
-                               f"Carry on with your task another way (run long commands in the background, with a timeout), "
+                               f"Continue your task in a different way (run long commands in the background, with a timeout), "
                                f"and post a one-line status in {self.cfg['room']}.")
-        say(self.cfg, f"🩹 `{a}` was stuck on one step for {int(mins)} min, so that step was interrupted and it carries on.")
+        say(self.cfg, f"🩹 `{a}` was stuck on one step for {int(mins)} min, so the watcher interrupted that step. The agent continues.")
         self.last_capture = 0
         return True
 
     # -- silent stops: an agent finished a turn on assigned work without reporting in the room --
     def owed(self, a, msgs):
-        """Id of the latest message that assigned work to `a` and that `a` hasn't answered since. Any post of
+        """Id of the latest message that assigned work to `a` and that `a` has not answered since. Any post of
         its own answers it: "nothing to do here" is a fine answer, and demanding an @mention made idle agents
-        trade "standing by" acks. An acknowledgement from another agent isn't an assignment."""
+        trade "standing by" acks. An acknowledgement from another agent is not an assignment."""
         me, lead = a.lower(), str(self.cfg.get("lead") or "").lower()
         agents = {x.lower() for x in agent_windows(self.cfg)}
         assigned = answered = 0
@@ -1589,10 +1589,10 @@ class Watcher:
         src = next((m for m in msgs if m["id"] == mid), {})
         type_into(self.cfg, a, (
             f"[tropa] You stopped without reporting in {self.cfg['room']}: message #{mid} from {src.get('sender', '?')} "
-            f"assigned you work and you haven't answered yet. Do it now with tropa send_message: done (result, "
-            f"and @mention who's next), blocked (what you need, and from whom), still running (what you're "
-            f"waiting for and when you'll report), or nothing for you to do (one line, no @mention). If you "
-            f"started a server you still need, leave it running and carry on with the task; stop the ones you're done with."))
+            f"assigned you work and you have not answered yet. Do it now with tropa send_message: done (result, "
+            f"and @mention who is next), blocked (what you need, and from whom), still running (what you are "
+            f"waiting for and when you will report), or nothing for you to do (one line, no @mention). If you "
+            f"started a server you still need, keep it running and continue the task. Stop the servers that you do not need."))
         self.nudges[a] = (mid, n + 1)
         log(f"nudged {a}: stopped without reporting on #{mid} ({n + 1}/{MAX_NUDGES})")
 
@@ -1629,7 +1629,7 @@ class Watcher:
             except (OSError, SyntaxError, ValueError) as e:
                 if getattr(self, "_bad_code", None) != new:
                     self._bad_code = new
-                    log(f"the updated {f} doesn't compile ({e}); keeping the running watcher")
+                    log(f"the updated {f} does not compile ({e}); keeping the running watcher")
                 return False
         # restarted 3 times in the last 2 minutes? something is off: stop auto-restarting and say so
         hist = [float(t) for t in os.environ.get("TROPA_WATCHER_RESTARTS", "").split(",") if t]
@@ -1667,7 +1667,7 @@ class Watcher:
                         self.handle(ev, agents)
                     except Exception as e:
                         import traceback
-                        log(f"couldn't handle {ev.get('type')}: {e}\n" + traceback.format_exc()[-1500:])
+                        log(f"could not handle {ev.get('type')}: {e}\n" + traceback.format_exc()[-1500:])
                 sync_files(self.cfg, getattr(self, "last_resp", {}) or {})
             except Exception as e:
                 if ok is not False:
@@ -1707,7 +1707,7 @@ class Watcher:
                 try:
                     self.post_activity()
                 except Exception as e:
-                    log(f"could not send what's running: {e}")
+                    log(f"could not send what is running: {e}")
             if time.time() - self.last_docs >= DOCS_EVERY:
                 try:
                     self.post_docs()

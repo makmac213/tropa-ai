@@ -124,7 +124,7 @@ The switch at the top of the sidebar sets how much you see. New users start in *
 - **The chat** shows your messages and the replies for you. Messages between agents and TropaAI notes collapse into one line, for example *5 team updates*. Click the line to open it.
 - **Below your last message**, you see its status: *Sent*, *Seen by lead*, then *lead is working on it · 4 min*. If nobody replies in a few minutes, click *Ask for an update*.
 - **Questions** show as cards with one button for each answer. You can also type an answer.
-- **The side panel** has 4 parts: **Team** (the status of each agent, with **Allow / Don't allow** for approvals), **Running now** (background processes, for example a dev server, with **Stop**), **Decisions** and **Files**.
+- **The side panel** has 4 parts: **Team** (the status of each agent, with **Allow / Do not allow** for approvals), **Running now** (background processes, for example a dev server, with **Stop**), **Decisions** and **Files**.
 - **Chat · Board · Flow** tabs show the conversation, the task board and the flowchart.
 - All other items are in the **⋯** menu.
 
@@ -369,7 +369,7 @@ Click an agent's name. The **Settings** box shows the settings that its CLI supp
 
 | Setting | CLI | Function |
 |---|---|---|
-| **Permission prompts:** Team / Ask / Don't ask | all | Use the team's auto-approve, or override it for this agent |
+| **Permission prompts:** Team / Ask / Do not ask | all | Use the team's auto-approve, or override it for this agent |
 | **Keep its conversation on restart** | all | Off: the agent starts a new conversation at each restart |
 | **Effort:** Default to Max | Claude Code | How much the agent thinks (`--effort`). More effort is slower and uses more of your plan. |
 | **Backup model** | Claude Code | The model to use when the main model is busy (`--fallback-model`) |

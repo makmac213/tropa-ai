@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Clearer wording in the app.** The page, the chat notes from TropaAI and the watcher, error messages and the instructions that agents get now use Simplified Technical English: no contractions, shorter sentences and no idioms. Some labels change, for example **Do not ask** and **Do not allow**.
 - **A shorter README in Simplified Technical English.** The README is about half as long, with short sentences, one instruction for each step and the same term for the same thing. `docs/WRITING.md` gives the rules for all project text.
 - **Restart all.** A **Restart all** button in the Team view's settings bar restarts every agent at once, e.g. after turning Auto-approve on or off. Each agent picks up its conversation, and the room gets one note instead of one per agent.
 - **The Auto-approve switch is green when on**, like Auto-wake (it was amber).
