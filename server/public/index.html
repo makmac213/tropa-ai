@@ -23,6 +23,7 @@
     --run: #56cbe0; --fill-run: #127f90; --on-run: #ffffff;   /* idle at the prompt with a background shell running */
     --lim: #cdb0ff; --fill-lim: #7b52d1; --on-lim: #ffffff;   /* out of credits, usage limit or rate-limited */
     --shadow: rgba(0,0,0,.5);
+    --g-s: 72%; --g-l: 64%;   /* the team map's message curves (hue per agent) */
     --hm0: #1c2029; --hm1: #0e4429; --hm2: #006d32; --hm3: #26a641; --hm4: #39d353;
   }
   :root[data-theme="light"] { color-scheme: light;
@@ -38,6 +39,7 @@
     --run: #0b7285; --fill-run: #0b7285; --on-run: #ffffff;
     --lim: #6d3fc0; --fill-lim: #6d3fc0; --on-lim: #ffffff;
     --shadow: rgba(16,24,40,.14);
+    --g-s: 62%; --g-l: 40%;
     --hm0: #ebedf0; --hm1: #9be9a8; --hm2: #40c463; --hm3: #30a14e; --hm4: #216e39;
   }
   @media (prefers-color-scheme: light) {
@@ -54,6 +56,7 @@
     --run: #0b7285; --fill-run: #0b7285; --on-run: #ffffff;
     --lim: #6d3fc0; --fill-lim: #6d3fc0; --on-lim: #ffffff;
     --shadow: rgba(16,24,40,.14);
+    --g-s: 62%; --g-l: 40%;
     --hm0: #ebedf0; --hm1: #9be9a8; --hm2: #40c463; --hm3: #30a14e; --hm4: #216e39;
     }
   }
@@ -1165,39 +1168,56 @@
   .grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .grid.cols-1 pre.screen, .graph-side pre.screen { height: 440px; }
-  /* graph */
+  /* graph: the team map */
   .graphwrap { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-  .graph { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
-  .graph svg { width: 100%; height: auto; display: block; }
-  .graph .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 4px 8px 6px; font-size: 12px; color: var(--muted); }
-  .graph .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
-  .edge { fill: none; stroke: var(--muted); stroke-width: 1.6; opacity: .45; }
-  .edge.recent { stroke: var(--accent); opacity: 1; stroke-width: 2.2; stroke-dasharray: 7 6; animation: flow .9s linear infinite; }
-  .ecount { font-size: 11px; fill: var(--muted); }
+  .graph { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .graph .ghead { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; padding: 14px 16px 4px; }
+  .graph .ghead h4 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: .02em; color: var(--text); }
+  .graph .ghead p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .graph .gtools { margin-left: auto; display: flex; gap: 6px; }
+  .graph .gtools .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel2); }
+  .graph .gtools button { border: 0; background: transparent; color: var(--muted); width: 30px; height: 28px; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+  .graph .gtools .seg button + button { border-left: 1px solid var(--line); }
+  .graph .gtools button:hover { color: var(--text); background: var(--accent-weak); } .graph .gtools button:disabled { opacity: .4; cursor: default; background: transparent; }
+  .graph .gtools .txt { white-space: nowrap; width: auto; padding: 0 10px; font-size: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+  .graph .gcanvas { overflow: auto; }
+  .graph svg { width: calc(100% * var(--gz, 1)); height: auto; display: block; margin: 0 auto; }
+  .graph .gbg-line { stroke: var(--line); stroke-width: 1; opacity: .55; }
+  .graph .gglow { fill: var(--accent); opacity: .07; }
+  .graph .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 16px 4px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--text); }
+  .graph .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+  .graph .ghint { padding: 2px 16px 12px; font-size: 12px; color: var(--muted); }
+  .edge { fill: none; stroke: hsl(var(--h, 225) var(--g-s) var(--g-l)); stroke-width: calc(1.3px + var(--w, 0) * 1px); opacity: .55; stroke-linecap: round; }
+  .edge.you { stroke: var(--accent); }
+  .edge.recent { opacity: 1; stroke-dasharray: 7 6; animation: flow .9s linear infinite; }
+  .emark { fill: hsl(var(--h, 225) var(--g-s) var(--g-l)); } .emark.you { fill: var(--accent); }
+  .edot { fill: hsl(var(--h, 225) var(--g-s) calc(var(--g-l) + 8%)); } .edot.you { fill: var(--accent); }
+  .epill rect { fill: var(--panel2); stroke: var(--line); } .epill text { font-size: 11px; font-weight: 600; fill: var(--text); text-anchor: middle; }
   @keyframes flow { to { stroke-dashoffset: -26; } }
-  .node { cursor: grab; touch-action: none; } .node:active { cursor: grabbing; }
-  .node .core { fill: var(--panel2); stroke: var(--muted); stroke-width: 2; transition: fill .3s, stroke .3s; }
-  .node.s-idle .core { fill: var(--idle); stroke: var(--idle); }
-  .node.s-working .core { fill: var(--fill-ok); stroke: var(--fill-ok); }
-  .node.s-approval .core { fill: var(--fill-warn); stroke: var(--fill-warn); }
-  .node.s-background .core { fill: var(--fill-run); stroke: var(--fill-run); }
-  .node.s-limited .core { fill: var(--fill-lim); stroke: var(--fill-lim); stroke-dasharray: 5 3; }
-  .node.s-limited .ini { fill: var(--on-lim); } .node.s-limited .sub { fill: var(--lim); }
-  .node.s-offline .core { fill: var(--panel2); stroke: var(--muted); stroke-dasharray: 4 3; }
-  .node.s-human .core { fill: var(--fill-accent); stroke: var(--fill-accent); }
-  .node.sel .core { stroke: var(--text); stroke-width: 3.5; }
-  .node .ini { fill: var(--on-accent); font-weight: 700; font-size: 15px; text-anchor: middle; pointer-events: none; }
+  .node { cursor: grab; touch-action: none; --sc: var(--idle); } .node:active { cursor: grabbing; }
+  .node.s-working { --sc: var(--ok); } .node.s-approval { --sc: var(--human); } .node.s-background { --sc: var(--run); }
+  .node.s-limited { --sc: var(--lim); } .node.s-human { --sc: var(--accent); } .node.s-offline { --sc: var(--muted); }
+  .node .halo { fill: var(--sc); opacity: 0; transition: opacity .3s; }
+  .node:is(.s-working, .s-approval, .s-limited, .s-human, .s-background) .halo { opacity: .16; }
+  .node .core { fill: var(--panel2); stroke: none; } .node.s-human .core { fill: var(--fill-accent); } .node.s-human .ini { fill: var(--on-accent); } .node.s-human .rim { opacity: 0; }
+  .node .shade { fill: url(#gShade); pointer-events: none; }
+  .node .rim { fill: none; stroke: var(--ac, var(--idle)); stroke-width: 2.5; opacity: .9; }
+  .node .ring { fill: none; stroke: var(--sc); stroke-width: 2; opacity: .85; transition: stroke .3s; }
+  .node.s-idle .ring { opacity: .35; } .node.s-offline .ring, .node.s-limited .ring { stroke-dasharray: 5 4; }
+  .node .lead { fill: none; stroke: var(--human); stroke-width: 3; }
+  .node.sel .ring { stroke: var(--text); stroke-width: 3; opacity: 1; }
+  .node .ini { fill: var(--text); font-weight: 700; font-size: 15px; text-anchor: middle; pointer-events: none; letter-spacing: .02em; }
   .node.s-offline .ini { fill: var(--muted); }
-  .node.s-working .ini { fill: var(--on-ok); } .node.s-approval .ini { fill: var(--on-warn); } .node.s-background .ini { fill: var(--on-run); }
-  .node .lbl { fill: var(--text); font-size: 13.5px; font-weight: 600; text-anchor: middle; }
-  .node .sub { fill: var(--muted); font-size: 11.5px; text-anchor: middle; }
-  .node.s-working .sub { fill: var(--ok); } .node.s-approval .sub { fill: var(--human); } .node.s-background .sub { fill: var(--run); }
-  .node .pulse { fill: none; stroke: var(--ok); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .node .lbl { fill: var(--text); font-size: 13.5px; font-weight: 650; text-anchor: middle; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+  .node .sub { fill: var(--muted); font-size: 11.5px; text-anchor: middle; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+  .node .sub .sd { fill: var(--sc); stroke: none; }
+  .node.s-working .subt { fill: var(--ok); } .node.s-approval .subt { fill: var(--human); } .node.s-background .subt { fill: var(--run); } .node.s-limited .subt { fill: var(--lim); }
+  .node .pulse { fill: none; stroke: var(--sc); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
   .node.s-working .pulse { animation: pulse 1.6s ease-out infinite; }
-  .node.s-approval .pulse { stroke: var(--human); animation: pulse 1.2s ease-out infinite; }
-  .node.s-background .pulse { stroke: var(--run); animation: pulse 2.8s ease-out infinite; }
+  .node.s-approval .pulse { animation: pulse 1.2s ease-out infinite; }
+  .node.s-background .pulse { animation: pulse 2.8s ease-out infinite; }
   @keyframes pulse { from { transform: scale(1); opacity: .7; } to { transform: scale(1.6); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .edge.recent, .node .pulse { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .edge.recent, .node .pulse { animation: none; } .edot { display: none; } }
   @media (max-width: 1100px) { .graphwrap { grid-template-columns: minmax(0, 1fr); } .grid.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 760px) {
     .app { grid-template-columns: 1fr; }
@@ -2492,7 +2512,7 @@
         if (e.room_id === state.current) renderRside();
       }
       else if (e.type === 'panes') {
-        const t = state.team[e.room_id] || (state.team[e.room_id] = { room_id: e.room_id, watching: true, agents: Object.keys(e.panes), panes: {}, settings: {} });
+        const t = state.team[e.room_id] || (state.team[e.room_id] = { room_id: e.room_id, watching: true, agents: Object.keys(e.panes), panes: {}, settings: {}, stub: true });   // only screens so far: opening the room loads the rest (lead, settings)
         t.watching = true; t.panes = { ...t.panes, ...e.panes };
         for (const [n, p] of Object.entries(e.panes)) {
           const k = `${e.room_id}\0${n.toLowerCase()}`;
@@ -2982,7 +3002,7 @@
     renderHeader();
     if (usage) loadUsage();
     if (tasks) renderTasks();
-    if (proj && !state.team[state.current]) { await loadTeam(state.current); renderSidebar(); }
+    if (proj && (!state.team[state.current] || state.team[state.current].stub)) { await loadTeam(state.current); renderSidebar(); }
     if (team) renderTeam();
   }
   // "inactive" = idle (or no screen) for INACTIVE_MIN minutes; the lead and anyone waiting for an approval always show
@@ -3083,18 +3103,19 @@
     if (state.graphSel && names.includes(state.graphSel)) return state.graphSel;
     return teamAgents(t)[0];
   }
+  let graphH = 600;   // grows with a big team (dragging clamps to it)
   function graphModel(t) {
-    const W = 800, H = 560, cx = 400, cy = 285, R = 195;
     const human = state.human || 'you';
     const agents = shownAgents(t);
     const lead = agents.find((a) => a.toLowerCase() === String(t.settings?.lead || '').toLowerCase());
-    const pos = { [human]: { x: cx, y: 58 } };
-    if (lead) pos[lead] = { x: cx, y: cy };
     const ring = agents.filter((a) => a !== lead).sort((a, b) => a.localeCompare(b));
-    const n = ring.length;
-    ring.forEach((a, i) => {   // spread on an arc through the bottom, leaving the top for the human
-      const ang = (n === 1 ? 90 : -25 + (230 * i) / (n - 1)) * Math.PI / 180;
-      pos[a] = { x: cx + R * Math.cos(ang) * 1.12, y: cy + R * Math.sin(ang) * (lead ? 1 : 0.9) };
+    const n = ring.length, Rx = 290, Ry = 205 + Math.max(0, n - 8) * 14;
+    const W = 800, cx = 400, cy = 120 + Ry, H = graphH = cy + Ry + 90;
+    const pos = { [human]: { x: cx, y: 62 } };
+    if (lead) pos[lead] = { x: cx, y: cy };
+    ring.forEach((a, i) => {   // around the lead on an oval through the bottom, leaving the top for you
+      const ang = (n === 1 ? 90 : -18 + (216 * i) / (n - 1)) * Math.PI / 180;
+      pos[a] = { x: cx + Rx * Math.cos(ang), y: cy + Ry * Math.sin(ang) };
     });
     const saved = graphSaved();   // where you dragged them (this browser, per room)
     for (const [k, p] of Object.entries(pos)) {
@@ -3136,7 +3157,7 @@
   const HUMAN_KEY = '\u0000you';
   const graphKey = () => 'airc.gpos.' + state.current;
   function graphSaved() { try { return JSON.parse(localGet(graphKey()) || '{}') || {}; } catch { return {}; } }
-  const clampNode = (x, y, W = 800, H = 560) => ({ x: Math.min(W - 40, Math.max(40, x)), y: Math.min(H - 50, Math.max(36, y)) });
+  const clampNode = (x, y, W = 800, H = graphH) => ({ x: Math.min(W - 40, Math.max(40, x)), y: Math.min(H - 50, Math.max(36, y)) });
   let gdrag = null, graphMoved = false;
   function graphPoint(svg, e) { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
   document.addEventListener('pointerdown', (e) => {
@@ -3155,50 +3176,88 @@
     localSet(graphKey(), JSON.stringify(saved));
     if (!gdrag.raf) gdrag.raf = requestAnimationFrame(() => { if (gdrag) gdrag.raf = 0; const t = state.team[state.current]; if (t && $('#graph')) $('#graph').innerHTML = graphSvg(t); });
   });
-  const endDrag = (e) => { if (!gdrag || (e && e.pointerId !== gdrag.id)) return; graphMoved = gdrag.moved; gdrag = null; if (graphMoved) { const t = state.team[state.current]; if (t && $('#graph')) $('#graph').innerHTML = graphSvg(t); } };
+  const endDrag = (e) => { if (!gdrag || (e && e.pointerId !== gdrag.id)) return; graphMoved = gdrag.moved; gdrag = null; setTimeout(() => { graphMoved = false; }, 0);   // only the click that ends this drag is ignored, not the next real one
+    if (graphMoved) { const t = state.team[state.current]; if (t && $('#graph')) $('#graph').innerHTML = graphSvg(t); } };
   document.addEventListener('pointerup', endDrag);
   document.addEventListener('pointercancel', endDrag);
   document.addEventListener('click', (e) => {   // the click that ends a drag doesn't select the node
     if (graphMoved && e.target.closest?.('#graph')) { graphMoved = false; e.stopPropagation(); e.preventDefault(); return; }
     graphMoved = false;
     if (e.target.closest?.('[data-greset]')) { localSet(graphKey(), '{}'); const t = state.team[state.current]; if (t && $('#graph')) $('#graph').innerHTML = graphSvg(t); }
+    const zb = e.target.closest?.('#graph [data-gzoom]');
+    if (zb) {
+      const step = Number(zb.dataset.gzoom), i = GZOOM.indexOf(graphZoom());
+      localSet('airc.gzoom', String(step ? GZOOM[Math.max(0, Math.min(GZOOM.length - 1, i + step))] : 1));
+      const t = state.team[state.current]; if (t && $('#graph')) $('#graph').innerHTML = graphSvg(t);
+    }
   }, true);
+  const GZOOM = [0.6, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2];
+  const graphZoom = () => { const z = Number(localGet('airc.gzoom')); return GZOOM.includes(z) ? z : 1; };
+  const hueOf = (name) => { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; };   // the same hue as the agent's chat avatar
   function graphSvg(t) {
     const g = graphModel(t); const r = 30; const sel = graphSelected(t);
-    const edgeSvg = g.edges.map((e) => {
-      const a = g.pos[e.src], b = g.pos[e.dst]; if (!a || !b) return '';
+    const hues = new Set();
+    const edgeSvg = [], pills = [], dots = [];
+    for (const e of g.edges) {
+      const a = g.pos[e.src], b = g.pos[e.dst]; if (!a || !b) continue;
+      const you = e.src === g.human, hue = you ? 0 : hueOf(e.src); if (!you) hues.add(hue);
       const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
-      const off = 22;   // bend so A→B and B→A don't overlap
+      const off = Math.min(46, 16 + len * 0.08);   // bend so A→B and B→A don't overlap
       const mx = (a.x + b.x) / 2 - uy * off, my = (a.y + b.y) / 2 + ux * off;
-      const sx = a.x + ux * (r + 4), sy = a.y + uy * (r + 4), ex = b.x - ux * (r + 9), ey = b.y - uy * (r + 9);
-      return `<path class="edge ${e.recent ? 'recent' : ''}" d="M${sx.toFixed(1)},${sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}" marker-end="url(#${e.recent ? 'arrA' : 'arrM'})"><title>${esc(e.src)} → ${esc(e.dst)}: ${e.count} message${e.count > 1 ? 's' : ''}</title></path>` +
-        (e.count > 1 ? `<text class="ecount" x="${mx.toFixed(1)}" y="${(my + 4).toFixed(1)}" text-anchor="middle">${e.count}</text>` : '');
-    }).join('');
+      const sx = a.x + ux * (r + 6), sy = a.y + uy * (r + 6), ex = b.x - ux * (r + 11), ey = b.y - uy * (r + 11);
+      const d = `M${sx.toFixed(1)},${sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`;
+      const cls = you ? ' you' : '', st = you ? '' : ` style="--h:${hue};--w:${(Math.min(e.count, 10) / 4).toFixed(2)}"`;
+      edgeSvg.push(`<path class="edge${cls} ${e.recent ? 'recent' : ''}"${you ? ` style="--w:${(Math.min(e.count, 10) / 4).toFixed(2)}"` : st} d="${d}" marker-end="url(#gArr${you ? 'You' : hue})"><title>${esc(e.src)} → ${esc(e.dst)}: ${e.count} message${e.count > 1 ? 's' : ''}</title></path>`);
+      if (e.recent) dots.push(`<circle class="edot${cls}"${you ? '' : ` style="--h:${hue}"`} r="3.4"><animateMotion dur="1.8s" repeatCount="indefinite" path="${d}"/></circle>`);
+      if (e.count > 1) {   // the count sits on the curve's middle (a quadratic's midpoint is halfway to its control point)
+        const px = (sx + 2 * mx + ex) / 4, py = (sy + 2 * my + ey) / 4, w = 12 + 7 * String(e.count).length;
+        pills.push(`<g class="epill" transform="translate(${px.toFixed(1)},${py.toFixed(1)})"><rect x="${-w / 2}" y="-9" width="${w}" height="18" rx="6"/><text dy="4">${e.count}</text></g>`);
+      }
+    }
     const nodeSvg = Object.entries(g.pos).map(([name, p]) => {
       const st = nodeState(t, name, g.human);
       const ini = name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
       const sub = nodeSub(t, name, st);
-      return `<g class="node s-${st} ${name === sel ? 'sel' : ''}" ${st === 'human' ? '' : `data-node="${esc(name)}"`} data-gdrag="${esc(st === 'human' ? HUMAN_KEY : name.toLowerCase())}" transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})">
-        <circle class="pulse" r="${r}"/><circle class="core" r="${r}"/><text class="ini" dy="5">${esc(ini)}</text>
-        <text class="lbl" y="${r + 19}">${esc(name)}${name === g.lead ? ' ★' : ''}</text><text class="sub" y="${r + 34}">${esc(sub)}</text>
-        <title>${esc(name)} — ${esc(sub)}</title></g>`;
+      return `<g class="node s-${st} ${name === sel ? 'sel' : ''}" style="--ac:${st === 'human' ? 'var(--accent)' : colorFor(name)}" ${st === 'human' ? '' : `data-node="${esc(name)}"`} data-gdrag="${esc(st === 'human' ? HUMAN_KEY : name.toLowerCase())}" transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})">
+        <circle class="halo" r="${r + 16}" filter="url(#gBlur)"/><circle class="pulse" r="${r}"/>
+        ${name === g.lead ? `<circle class="lead" r="${r + 7}"/>` : ''}<circle class="ring" r="${r + 3.5}"/>
+        <circle class="core" r="${r}"/><circle class="shade" r="${r}"/><circle class="rim" r="${r - 1.5}"/><text class="ini" dy="5">${esc(ini)}</text>
+        <text class="lbl" y="${r + (name === g.lead ? 25 : 21)}">${esc(name)}${name === g.lead ? ' ★' : ''}</text>
+        <text class="sub" y="${r + (name === g.lead ? 40 : 36)}"><tspan class="sd">● </tspan><tspan class="subt">${esc(sub)}</tspan></text>
+        <title>${esc(name)}${name === g.lead ? ' (lead)' : ''}: ${esc(sub)}</title></g>`;
     }).join('');
-    return `<svg viewBox="0 0 ${g.W} ${g.H}" role="img" aria-label="Team graph">
+    const grid = [];
+    for (let x = 40; x < g.W; x += 40) grid.push(`<line class="gbg-line" x1="${x}" y1="0" x2="${x}" y2="${g.H}"/>`);
+    for (let y = 40; y < g.H; y += 40) grid.push(`<line class="gbg-line" x1="0" y1="${y}" x2="${g.W}" y2="${y}"/>`);
+    const arrow = (id, cls, style) => `<marker id="${id}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="emark ${cls}"${style} d="M0,1 L10,5 L0,9 L2.5,5 z"/></marker>`;
+    const z = graphZoom(), moved = Object.keys(graphSaved()).length;
+    const lead = g.lead && g.pos[g.lead];
+    return `<div class="ghead"><div><h4>Team map</h4><p>Who's talking to whom, from the last 60 messages</p></div>
+        <div class="gtools">${moved ? '<button type="button" class="txt" data-greset title="Put everyone back in place">Reset layout</button>' : ''}
+          <span class="seg"><button type="button" data-gzoom="-1" title="Zoom out" aria-label="Zoom out"${z <= GZOOM[0] ? ' disabled' : ''}>−</button><button type="button" class="txt" style="border:0;border-radius:0;border-left:1px solid var(--line)" data-gzoom="0" title="Actual size">${Math.round(z * 100)}%</button><button type="button" data-gzoom="1" title="Zoom in" aria-label="Zoom in"${z >= GZOOM[GZOOM.length - 1] ? ' disabled' : ''}>+</button></span></div></div>
+      <div class="gcanvas" style="--gz:${z}"><svg viewBox="0 0 ${g.W} ${g.H}" role="img" aria-label="Team map: who's talking to whom" data-lead="${esc(g.lead || '')}">
       <defs>
-        <marker id="arrM" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
-        <marker id="arrA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
-      </defs>${edgeSvg}${nodeSvg}</svg>
-      <div class="legend"><span><i style="background:var(--fill-ok)"></i>working</span><span><i style="background:var(--fill-run)"></i>background shell</span><span><i style="background:var(--fill-lim)"></i>limit / out of credits</span><span><i style="background:var(--idle)"></i>idle</span><span><i style="background:var(--fill-warn)"></i>needs approval</span><span><i style="background:var(--fill-accent)"></i>you</span><span>arrows: who mentioned whom (last 60 messages) · click a node to see its terminal, drag it to move it</span>${Object.keys(graphSaved()).length ? '<button type="button" class="linkbtn" data-greset style="margin:0">Reset layout</button>' : ''}</div>`;
+        <radialGradient id="gGlow"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.16"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></radialGradient>
+        <radialGradient id="gShade" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".13"/><stop offset=".55" stop-color="#fff" stop-opacity=".03"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></radialGradient>
+        <filter id="gBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+        ${arrow('gArrYou', 'you', '')}${[...hues].map((h) => arrow('gArr' + h, '', ` style="--h:${h}"`)).join('')}
+      </defs>
+      <g aria-hidden="true">${grid.join('')}${lead ? `<circle cx="${lead.x}" cy="${lead.y}" r="230" fill="url(#gGlow)"/>` : ''}</g>
+      ${edgeSvg.join('')}${dots.join('')}${pills.join('')}${nodeSvg}</svg></div>
+      <div class="legend"><span><i style="background:var(--ok)"></i>working</span><span><i style="background:var(--run)"></i>background shell</span><span><i style="background:var(--lim)"></i>limit / out of credits</span><span><i style="background:var(--idle)"></i>idle</span><span><i style="background:var(--human)"></i>needs approval</span><span><i style="background:var(--fill-accent);box-shadow:0 0 0 2px var(--accent)"></i>you</span></div>
+      <div class="ghint">Arrows: who mentioned whom, in the sender's colour; thicker means more messages, and moving dots are the latest ones. Click an agent to see its terminal, drag it to move it.</div>`;
   }
   function updateGraph() {
     const t = state.team[state.current]; const graph = $('#graph'); const side = $('#graphSide');
     if (!t || !graph || !side) { renderTeam(); return; }
     const nodes = [...graph.querySelectorAll('[data-node]')].map((n) => n.dataset.node).sort().join();
     if (nodes !== [...(t.agents || [])].sort().join()) { renderTeam(); return; }
+    const lead = (t.agents || []).find((a) => a.toLowerCase() === String(t.settings?.lead || '').toLowerCase()) || '';
+    if ((graph.querySelector('svg')?.dataset.lead || '') !== lead) graph.innerHTML = graphSvg(t);   // the room's settings came in, or the lead changed
     for (const g of graph.querySelectorAll('[data-node]')) {
       const st = nodeState(t, g.dataset.node, state.human);
       if (!g.classList.contains('s-' + st)) { g.classList.remove('s-idle', 's-working', 's-approval', 's-background', 's-limited', 's-offline'); g.classList.add('s-' + st); }
-      const sub = nodeSub(t, g.dataset.node, st), el = g.querySelector('.sub');
+      const sub = nodeSub(t, g.dataset.node, st), el = g.querySelector('.subt');
       if (el.textContent !== sub) el.textContent = sub;
     }
     const name = graphSelected(t), p = t.panes?.[name], card = side.querySelector('[data-card]');

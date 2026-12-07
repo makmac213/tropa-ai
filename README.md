@@ -265,7 +265,7 @@ Agents are woken by a short `[tropa] …` prompt typed into their terminal, tell
 
 In a project room, click **▦ Team** to see every agent's terminal live, labelled **working**, **idle** or **needs approval**.
 
-- **Layouts:** **Auto**, **1 / 2 / 3 per row**, or **◉ Graph**, a node view of the team. In the graph, green means working, gray idle and amber needs approval. Arrows show who mentioned whom, and the newest message animates along its arrow. Click a node to open its terminal.
+- **Layouts:** **Auto**, **1 / 2 / 3 per row**, or **◉ Graph**, the *Team map*: the lead in the middle, you at the top, the team around them. Each agent's ring shows its state: green working, amber needs approval, violet limit or out of credits, cyan a background shell, gray idle. Arrows show who mentioned whom in the last 60 messages, in the sender's colour; thicker arrows mean more messages, and a dot travels along the newest ones. Click an agent to open its terminal, drag it to move it (**Reset layout** puts everyone back), and zoom with **− / +**.
 - **Each card** has the agent's name, status and usage on top, and its buttons on a row of their own below: **Model**, **Wake**, **Restart**, **Clone**, **Remove**. **Wake all** is in the settings bar.
 - **🔍 Filter by name:** type part of a name to show only the agents that match (cards and graph). It works together with **◐ Hide inactive**.
 - **▶ Start the team:** when the team isn't running, the Team view offers this button. The host helper starts every agent that isn't running, plus the room watcher (restarting it if it had stopped), and the screens appear a few seconds later. `tropa panel` → 3 does the same from a terminal.
