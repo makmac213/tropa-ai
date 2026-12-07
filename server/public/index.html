@@ -746,6 +746,21 @@
   .tk .unb { font-size: 11.5px; margin-top: 5px; color: var(--muted); } .tk .unb b { color: var(--text); font-weight: 600; }
   .tk-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .seg { display: inline-flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
+  .ag-opts { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 8px; margin: 0 0 14px; background: var(--panel2); }
+  .ag-opts h4 { margin: 0 0 2px; font-size: 13px; display: flex; align-items: baseline; gap: 8px; } .ag-opts h4 .mut { font-weight: 400; font-size: 12px; }
+  .ag-opts .orow { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .ag-opts .orow:first-of-type { border-top: 0; }
+  .ag-opts .ol { flex: 1; min-width: 0; font-size: 13px; } .ag-opts .ol small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 1px; }
+  .ag-opts .seg { background: var(--panel); flex-wrap: wrap; } .ag-opts .seg button { padding: 3px 9px; font-size: 12px; }
+  .ag-opts select { max-width: 170px; font: inherit; font-size: 12.5px; padding: 4px 6px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  .ag-opts .ofoot { display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .ag-opts .ofoot span { flex: 1; } .ag-opts .ofoot .ok { color: var(--ok); }
+  .sw { position: relative; width: 38px; height: 22px; flex: none; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; padding: 0; transition: background .15s, border-color .15s; }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
+  .sw[aria-checked="true"] { background: var(--fill-accent); border-color: var(--fill-accent); } .sw[aria-checked="true"]::after { transform: translateX(16px); background: var(--on-accent); }
+  .ag-opts .orow.stack { flex-wrap: wrap; row-gap: 6px; } .ag-opts .orow.stack .ol { flex-basis: 100%; }
+  .ag-opts .tbtn:disabled { opacity: .45; cursor: default; }
+  @media (max-width: 560px) { .ag-opts .orow.wide { flex-wrap: wrap; row-gap: 6px; } .ag-opts .orow.wide .ol { flex-basis: 100%; } }
   .seg button { background: none; border: 0; color: var(--muted); border-radius: 5px; padding: 3px 12px; font-size: 13px; cursor: pointer; }
   .seg button.on { background: var(--fill-accent); color: var(--on-accent); }
   .tk-ready { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; flex: 1; min-width: 260px; font-size: 13px; padding: 5px 10px; border-radius: 8px;
@@ -1523,6 +1538,7 @@
     <h3 id="agentDlgTitle">Edit agent</h3>
     <div class="meta-line" id="agentMeta"></div>
     <div class="ag-acts" id="agActs" role="group" aria-label="Actions"></div>
+    <section class="ag-opts" id="agOpts" hidden aria-labelledby="agOptsH"></section>
     <div class="fld">
       <label class="h" for="agName">Name</label>
       <input id="agName" spellcheck="false" autocomplete="off" required>
@@ -2502,7 +2518,7 @@
       }
       else if (e.type === 'agent_deleted') { state.agents = state.agents.filter((a) => a.name !== e.name); renderSidebar(); }
       else if (e.type === 'docs') docsChanged(e.docs);
-      else if (e.type === 'team') { state.team[e.team.room_id] = e.team; if (e.team.room_id === state.current) { renderSidebar(); renderTeamPower(); if (state.view === 'team') renderTeam(); } }
+      else if (e.type === 'team') { state.team[e.team.room_id] = e.team; refreshAgentOpts(e.team.room_id); if (e.team.room_id === state.current) { renderSidebar(); renderTeamPower(); if (state.view === 'team') renderTeam(); } }
       else if (e.type === 'reads') {
         const t = state.team[e.room_id]; if (t) { t.reads ||= {}; t.reads[e.agent] = e.last_read; }
         if (e.room_id === state.current && simpleChat()) renderWorking();
@@ -4691,9 +4707,74 @@
       ${here && !lead ? `<button type="button" class="tbtn" data-agact="lead">Make lead</button>` : ''}
       ${here ? '' : `<span class="mut">Open ${esc(a.project)} to clone it.</span>`}`;
     $('#agActs').dataset.room = room;
+    renderAgentOpts(room, a.name);
+    if (room && (!state.team[room] || state.team[room].stub || !state.team[room].profiles)) loadTeam(room).then(() => { if (editing === a.name) renderAgentOpts(room, a.name); });
+    if (room && !state.host?.models) api('/host').then((h) => { state.host = h; if (editing === a.name) renderAgentOpts(room, a.name, true); }).catch(() => {});
     $('#agentDlg').showModal();
     setTimeout(() => $('#agName').select(), 0);
   }
+  // ---- the agent's own settings: what its CLI offers, as switches and buttons (agent.json "options", applied on a restart) ----
+  const CLI_NAME = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', gemini: 'Gemini CLI', qwen: 'Qwen Code' };
+  const EFFORT_OPTS = [['', 'Default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']];
+  const agOpts = { room: '', name: '', tool: '', saved: {}, draft: {} };
+  function renderAgentOpts(room, name, keep) {
+    const box = $('#agOpts'), t = state.team[room], prof = t?.profiles?.[name];
+    if (!room || !prof || !(t.caps || []).includes('agent_options')) { box.hidden = true; box.innerHTML = ''; return; }
+    if (!keep || agOpts.name !== name) Object.assign(agOpts, { room, name, tool: prof.tool, saved: { ...prof.options }, draft: { ...prof.options } });
+    const d = agOpts.draft, tool = agOpts.tool, teamAuto = !!t.settings?.auto_approve;
+    const seg = (key, opts, cur) => `<span class="seg" role="group">${opts.map(([v, l]) => `<button type="button" class="${String(cur) === String(v) ? 'on' : ''}" aria-pressed="${String(cur) === String(v)}" data-aopt="${key}" data-v="${esc(String(v))}">${esc(l)}</button>`).join('')}</span>`;
+    const sw = (key, on, label) => `<button type="button" class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-aopt="${key}" data-v="${on ? '' : 'true'}"></button>`;
+    const row = (label, hint, ctl, cls = /class="seg"|<select/.test(ctl) ? 'wide' : '') => `<div class="orow ${cls}"><div class="ol">${label}${hint ? `<small>${hint}</small>` : ''}</div>${ctl}</div>`;
+    const auto = 'auto_approve' in d ? String(d.auto_approve) : '';
+    let html = `<h4 id="agOptsH">Settings <span class="mut">${esc(CLI_NAME[tool] || tool || 'its CLI')}</span></h4>`
+      + row('Permission prompts', auto === 'true' ? 'Runs commands and edits without asking.' : auto === 'false' ? 'Asks before commands and edits; the question comes to the chat.' : `Same as the team: ${teamAuto ? "doesn't ask" : 'asks'}.`,
+        seg('auto_approve', [['', 'Team'], ['false', 'Ask'], ['true', "Don't ask"]], auto))
+      + row('Keep its conversation on restart', d.resume === false ? 'Starts fresh every time it restarts.' : 'Picks up where it left off.', sw('resume', d.resume !== false, 'Keep its conversation on restart'));
+    if (tool === 'claude') {
+      const models = modelEntries('claude').filter((m) => !/^(ollama|openrouter)\//.test(m.id));
+      const fb = d.fallback || '';
+      html += row('Effort', 'How hard it thinks. Higher is slower and uses more of your plan.', seg('effort', EFFORT_OPTS, d.effort || ''), 'wide stack')
+        + row('Backup model', 'Used when its model is busy or unavailable.', `<select data-aopt="fallback" aria-label="Backup model"><option value="">None</option>${[...new Set([fb, ...models.map((m) => m.id)].filter(Boolean))].map((m) => `<option value="${esc(m)}"${m === fb ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`)
+        + row('Claude in Chrome', 'Lets it use your Chrome browser. Needs the Claude in Chrome extension.', sw('chrome', d.chrome, 'Claude in Chrome'));
+    }
+    if (tool === 'codex') html += row('Read only', d.sandbox === 'read-only' ? "Can read the project but can't change files." : 'Can edit files in the project.', sw('sandbox', d.sandbox === 'read-only', 'Read only'));
+    const dirty = JSON.stringify(cleanOpts(d)) !== JSON.stringify(cleanOpts(agOpts.saved));
+    const pend = t.profiles?.[name]?.pending && !dirty;
+    html += `<div class="ofoot"><span id="agOptsNote">${dirty ? 'Saving restarts it once it\'s idle; its conversation carries on.' : pend ? 'Saved. These apply once it\'s idle.' : 'These apply only to this agent.'}</span><button type="button" class="tbtn pri" id="agOptsSave" ${dirty ? '' : 'disabled'}>Apply</button></div>`;
+    box.innerHTML = html; box.hidden = false;
+  }
+  function refreshAgentOpts(room) {   // the watcher reported new settings: show them, unless you're in the middle of changing them
+    if (!editing || agOpts.room !== room) return;
+    const dirty = JSON.stringify(cleanOpts(agOpts.draft)) !== JSON.stringify(cleanOpts(agOpts.saved));
+    renderAgentOpts(room, editing, dirty);
+  }
+  const cleanOpts = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== undefined && v !== null).sort());
+  $('#agOpts').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-aopt]');
+    if (b && b.tagName === 'BUTTON') {
+      const k = b.dataset.aopt, v = b.dataset.v, d = agOpts.draft;
+      if (k === 'auto_approve') { if (v === '') delete d.auto_approve; else d.auto_approve = v === 'true'; }
+      else if (k === 'resume') { if (v === 'true') delete d.resume; else d.resume = false; }
+      else if (k === 'chrome') { if (v === 'true') d.chrome = true; else delete d.chrome; }
+      else if (k === 'sandbox') { if (v === 'true') d.sandbox = 'read-only'; else delete d.sandbox; }
+      else if (k === 'effort') { if (v) d.effort = v; else delete d.effort; }
+      renderAgentOpts(agOpts.room, agOpts.name, true); return;
+    }
+    if (e.target.closest('#agOptsSave')) {
+      const btn = $('#agOptsSave'); btn.disabled = true; $('#agErr').textContent = '';
+      try {
+        const r = await api(`/rooms/${encodeURIComponent(agOpts.room)}/agents/${encodeURIComponent(agOpts.name)}/options`, { method: 'POST', body: { options: cleanOpts(agOpts.draft) } });
+        agOpts.saved = { ...r.options }; agOpts.draft = { ...r.options };
+        renderAgentOpts(agOpts.room, agOpts.name, true);
+        $('#agOptsNote').innerHTML = '<span class="ok">Saved.</span> It restarts with these once it\'s idle; the chat says when.';
+      } catch (err) { $('#agErr').textContent = err.message; btn.disabled = false; }
+    }
+  });
+  $('#agOpts').addEventListener('change', (e) => {
+    const s = e.target.closest('select[data-aopt="fallback"]'); if (!s) return;
+    if (s.value) agOpts.draft.fallback = s.value; else delete agOpts.draft.fallback;
+    renderAgentOpts(agOpts.room, agOpts.name, true);
+  });
   $('#agActs').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-agact]'); if (!b || !editing) return;
     const name = editing, room = encodeURIComponent($('#agActs').dataset.room), act = b.dataset.agact, label = b.textContent;

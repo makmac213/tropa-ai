@@ -1675,7 +1675,7 @@ function watcherFor(roomId) {
 function teamView(roomId) {
   const w = watcherFor(roomId);
   return { room_id: roomId, watching: !!w, tmux_session: w?.tmux || '', agents: w?.agents || [],
-    panes: w ? w.panes : {}, settings: wakeSettings(roomId), caps: w?.caps || [], commands: w?.commands || {},
+    panes: w ? w.panes : {}, settings: wakeSettings(roomId), caps: w?.caps || [], commands: w?.commands || {}, profiles: w?.profiles || {},
     activity: w?.activity || { procs: [], files: [], containers: [] }, reads: Object.fromEntries(q.roomCursors.all(roomId).map((r) => [r.agent, r.last_read])) };
 }
 function broadcastTeam(roomId) { broadcast({ type: 'team', team: teamView(roomId) }); }
@@ -1947,6 +1947,35 @@ api.post('/rooms/:id/agents/:name/model', wrap((req) => {
   if (u) broadcast({ type: 'agent', agent: agentView(u) });
   return { ok: true, agent, model, when };
 }));
+// An agent's own settings (the agent dialog): which ones its CLI has, and the values allowed. The kit's agent_opts.py
+// checks them again on the machine and turns them into CLI flags; they apply when the watcher restarts the agent.
+const AGENT_TOOLS = ['claude', 'codex', 'opencode', 'gemini', 'qwen'];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+function cleanAgentOptions(o, tool) {
+  o = o && typeof o === 'object' ? o : {};
+  const out = {};
+  if (typeof o.auto_approve === 'boolean') out.auto_approve = o.auto_approve;
+  if (o.resume === false) out.resume = false;
+  if (tool === 'claude') {
+    if (EFFORTS.includes(o.effort)) out.effort = o.effort;
+    if (typeof o.fallback === 'string' && /^[A-Za-z0-9._:/@-]{1,100}$/.test(o.fallback) && !/^(ollama|openrouter)\//.test(o.fallback)) out.fallback = o.fallback;
+    if (o.chrome === true) out.chrome = true;
+  }
+  if (tool === 'codex' && o.sandbox === 'read-only') out.sandbox = 'read-only';
+  return out;
+}
+api.post('/rooms/:id/agents/:name/options', wrap((req) => {
+  const roomId = roomOf(req);
+  const w = watcherFor(roomId);
+  if (!w) throw new UserError('no watcher is running for this room (start the team with tropa)');
+  if (!w.caps.includes('agent_options')) throw new UserError("this project's kit is older than agent settings: run `tropa update` on it, then restart the team");
+  const agent = w.agents.find((n) => n.toLowerCase() === cleanName(req.params.name).toLowerCase());
+  if (!agent) throw new UserError(`@${req.params.name} isn't running in this team`);
+  const tool = w.profiles?.[agent]?.tool || '';
+  const options = cleanAgentOptions(req.body?.options, tool);
+  pushEvent(roomId, { type: 'set_options', agent, options, when: req.body?.when === 'now' ? 'now' : 'idle' });
+  return { ok: true, agent, options };
+}));
 // restart an agent (also one whose CLI died): the watcher relaunches its tmux window, resuming its session if enabled
 api.post('/rooms/:id/agents/:name/restart', wrap((req) => {
   const roomId = roomOf(req);
@@ -2112,6 +2141,13 @@ api.post('/watch/poll', wrap(async (req, res) => {
   const wasOn = !!watcherFor(roomId);
   w.seen = Date.now();
   w.caps = Array.isArray(req.body.caps) ? req.body.caps.map(String).slice(0, 20) : [];
+  const profiles = {};   // each agent's CLI and its own settings (agent.json "options"), for the agent dialog
+  for (const [n, p] of Object.entries(req.body.profiles && typeof req.body.profiles === 'object' ? req.body.profiles : {}).slice(0, 100)) {
+    const name = cleanName(n); if (!name || !p || typeof p !== 'object') continue;
+    profiles[name] = { tool: AGENT_TOOLS.includes(p.tool) ? p.tool : '', options: cleanAgentOptions(p.options, p.tool), ...(p.pending === true ? { pending: true } : {}) };
+  }
+  const profChanged = JSON.stringify(profiles) !== JSON.stringify(w.profiles || {});
+  w.profiles = profiles;
   const raw = (Array.isArray(req.body.agents) ? req.body.agents : []).map(cleanName).filter((n) => n && !removedAgent(n));
   for (const [k, r] of Object.entries(w.renames || {})) {   // a rename on its way: done once the old window is gone
     if (!raw.includes(r.old) || Date.now() - r.at > 6 * 3600e3) delete w.renames[k];
@@ -2126,7 +2162,7 @@ api.post('/watch/poll', wrap(async (req, res) => {
   // settings: seed from the project the first time; afterwards a local edit is pushed explicitly
   const local = pickWakeKeys(req.body.settings);
   if (Object.keys(local).length && (!qw.get.get(roomId) || req.body.settings_changed)) setWakeSettings(roomId, local, 'by an edit to .agent_sync/settings.json (an agent, or you in an editor)');
-  if (!wasOn || changed) broadcastTeam(roomId);
+  if (!wasOn || changed || profChanged) broadcastTeam(roomId);
   const t = Math.min(Math.max(Number(req.body.timeout) || 0, 0), 25) * 1000;
   if (!w.queue.length && t) {
     await new Promise((resolve) => {

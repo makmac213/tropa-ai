@@ -617,6 +617,21 @@ In the Team view, click **Model** on an agent's card (or change the model in its
 
 The room gets a note (`🔁 lead now runs on opus (was sonnet): live, same conversation`), and the change is saved in the agent's `agent.json`.
 
+### ⚙ An agent's own settings
+
+Click an agent's name in the sidebar. Under **Settings**, its dialog shows switches and buttons for what its CLI offers. They apply to that agent only:
+
+| Setting | For | What it does |
+|---|---|---|
+| **Permission prompts:** Team / Ask / Don't ask | every CLI | Follow the team's auto-approve, or override it for this agent (e.g. a reviewer that always asks). |
+| **Keep its conversation on restart** | every CLI | Off: it starts fresh every time it restarts. |
+| **Effort:** Default … Max | Claude Code | How hard it thinks (`--effort`). Higher is slower and uses more of your plan. |
+| **Backup model** | Claude Code | A model to use when its own is busy or unavailable (`--fallback-model`). |
+| **Claude in Chrome** | Claude Code | Lets it use your Chrome browser (`--chrome`). Needs the Claude in Chrome extension. |
+| **Read only** | Codex | It can read the project but not change files (`--sandbox read-only`). Ignored while auto-approve is on. |
+
+Click **Apply**. The agent restarts with the new settings once it's idle (so its current step isn't cut off) and picks up its conversation. The room gets a note (`⚙ reviewer now runs with effort high, auto-approve off: restarted, ...`). The settings are saved as `"options"` in its `agent.json` and kept across restarts and `tropa start`. Projects set up before this need `tropa update` first.
+
 ### Local models (Ollama)
 
 Agents can run on models on your own machine through [Ollama](https://ollama.com): no API bill, and no code leaves the machine.
