@@ -290,6 +290,32 @@ db.exec(`CREATE TABLE IF NOT EXISTS deleted_projects (slug TEXT PRIMARY KEY, del
 // settings chosen in the chat that outlive restarts (the human's name: what the team calls you)
 db.exec(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 const appSetting = { get: db.prepare('SELECT value FROM app_settings WHERE key = ?'), set: db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value') };
+// Requests that wait for the human (a new teammate, a new room, a removal, a public link) outlive a restart:
+// the card in the room keeps working and its number stays the same. One table, one row per request.
+db.exec(`CREATE TABLE IF NOT EXISTS requests (kind TEXT NOT NULL, id INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL,
+  created_at INTEGER NOT NULL, PRIMARY KEY (kind, id))`);
+const qr = {
+  all: db.prepare('SELECT id, data FROM requests WHERE kind = ? ORDER BY id'),
+  max: db.prepare('SELECT MAX(id) AS n FROM requests WHERE kind = ?'),
+  save: db.prepare(`INSERT INTO requests (kind, id, status, data, created_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(kind, id) DO UPDATE SET status = excluded.status, data = excluded.data`),
+  del: db.prepare('DELETE FROM requests WHERE kind = ? AND id = ?'),
+  prune: db.prepare('DELETE FROM requests WHERE kind = ? AND status NOT IN (SELECT value FROM json_each(?)) AND created_at < ?'),
+};
+/** A Map of requests of one kind, saved in the requests table. Call save(r) after a change (the *Changed functions do). */
+class RequestStore extends Map {
+  constructor(kind, open) {
+    super();
+    this.kind = kind;
+    qr.prune.run(kind, JSON.stringify(open), Date.now() - 7 * 86400e3);   // settled requests older than a week go
+    for (const row of qr.all.all(kind)) { try { super.set(row.id, JSON.parse(row.data)); } catch (e) { console.error(`bad ${kind} request ${row.id}`, e); } }
+    this.seq = qr.max.get(kind)?.n || 0;   // numbers are never used again, also after a restart
+  }
+  nextId() { return ++this.seq; }
+  set(id, r) { super.set(id, r); this.save(r); return this; }
+  save(r) { qr.save.run(this.kind, r.id, String(r.status), JSON.stringify(r), r.created_at || Date.now()); return r; }
+  delete(id) { qr.del.run(this.kind, id); return super.delete(id); }
+}
 const chosenHuman = appSetting.get.get('human')?.value;
 if (chosenHuman) HUMAN_NAME = chosenHuman;
 const qd = {
@@ -2846,12 +2872,15 @@ function uniqueTeamNames(slug, agents) {
 // ---------- public links (ngrok, optional): the host helper runs `ngrok http PORT` on the machine ----------
 // A share starts from the human (room button, `@tropa share 3000`, `tropa share 3000`) or from an
 // agent's request_share call, which waits for the human's approval in the room. Max 3 at once (ngrok's free plan).
-const shares = new Map();   // id -> { id, room_id, slug, port, hours, by, reason, status, url, error, created_at, expires_at }
-let shareSeq = 0;
 const SHARE_LIVE = ['requested', 'starting', 'online'];
+const shares = new RequestStore('share', [...SHARE_LIVE, 'stopping']);   // id -> { id, room_id, slug, port, hours, by, reason, status, url, error, created_at, expires_at }
+for (const s of shares.values()) {   // the host jobs were in memory: a share that was starting failed, one that was stopping is asked to stop again
+  if (s.status === 'starting') { s.status = 'failed'; s.error = 'the chat server restarted before the link started; share it again'; shares.save(s); }
+  if (s.status === 'stopping') host.queue.push({ id: `unshare-${s.id}`, type: 'unshare', share_id: s.id, room_id: s.room_id, slug: s.slug, port: s.port });
+}
 const shareView = (s) => ({ id: s.id, room_id: s.room_id, port: s.port, hours: s.hours, by: s.by, reason: s.reason || '', status: s.status,
   url: s.url || '', error: s.error || '', created_at: s.created_at, expires_at: s.expires_at || 0 });
-const shareChanged = (s) => broadcast({ type: 'share', share: shareView(s) });
+const shareChanged = (s) => { shares.save(s); broadcast({ type: 'share', share: shareView(s) }); };
 const shareNote = (roomId, text) => { try { postMessage({ room: roomId, sender: 'tropa', kind: 'system', content: text }); } catch (e) { console.error(e); } };
 const hoursLabel = (h) => (h ? `${h} h` : 'until you stop it');
 function ngrokReady() {
@@ -2870,7 +2899,7 @@ function newShare({ roomId, port, hours, by, reason, status }) {
   const dup = live.find((s) => s.room_id === roomId && s.port === port);
   if (dup) return { share: dup, existing: true };
   if (live.filter((s) => s.status !== 'requested').length >= 3) throw new UserError('3 links are already open (the ngrok free plan limit) — stop one first');
-  const s = { id: ++shareSeq, room_id: roomId, slug: roomId.replace(/^project:/, ''), port, hours, by, reason: String(reason || '').slice(0, 300),
+  const s = { id: shares.nextId(), room_id: roomId, slug: roomId.replace(/^project:/, ''), port, hours, by, reason: String(reason || '').slice(0, 300),
     status, created_at: Date.now() };
   shares.set(s.id, s);
   return { share: s, existing: false };
@@ -3639,11 +3668,10 @@ api.post('/projects/:slug/agents', wrap((req) => {
 
 // ---------- growing the team: the lead (or the human, by chat) asks for a new teammate ----------
 // team_growth 'ask' → a request in the room the human approves or denies; 'auto' → added at once; 'off' → refused.
-const agentReqs = new Map();   // id -> { id, room_id, slug, agent: spec, by, reason, status, created_at }
-let agentReqSeq = 0;
+const agentReqs = new RequestStore('agent', ['requested']);   // id -> { id, room_id, slug, agent: spec, by, reason, status, created_at }
 const agentReqView = (r) => ({ id: r.id, room_id: r.room_id, agent: r.agent, by: r.by, reason: r.reason, status: r.status, created_at: r.created_at, message_id: r.message_id || 0 });
 const postNote = (roomId, text) => { try { return postMessage({ room: roomId, sender: 'tropa', kind: 'system', content: text }).id; } catch (e) { console.error(e); return 0; } };
-const agentReqChanged = (r) => broadcast({ type: 'agent_request', request: agentReqView(r) });
+const agentReqChanged = (r) => { agentReqs.save(r); broadcast({ type: 'agent_request', request: agentReqView(r) }); };
 const autoSpawns = new Map();   // roomId -> times the lead's requests were added automatically (rate limit)
 function autoSpawnsLastHour(roomId) {
   const list = (autoSpawns.get(roomId) || []).filter((t) => Date.now() - t < 3600e3);
@@ -3678,7 +3706,7 @@ function requestAgent(roomId, spec, { by, reason, human = false }) {
       (!human ? ` (${recent.length} of ${limit} automatic adds this hour)` : ''));
     return { status: 'added', job };
   }
-  const r = { id: ++agentReqSeq, room_id: roomId, slug, agent: a, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now(), over_limit: overLimit };
+  const r = { id: agentReqs.nextId(), room_id: roomId, slug, agent: a, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now(), over_limit: overLimit };
   agentReqs.set(r.id, r);
   r.message_id = postNote(roomId, `🧑‍🤝‍🧑 **@${by} asks to add a teammate:** ${agentDesc(a)}\n` +
     (overLimit ? `⏸ It already added ${recent.length} agent${recent.length === 1 ? '' : 's'} automatically in the last hour (the limit is ${limit}), so this one waits for you.\n` : '') +
@@ -3735,10 +3763,9 @@ function denyAgentReq(r, why) {
 const agentReqOf = (req) => { const r = agentReqs.get(Number(req.params.id)); if (!r) throw new UserError('unknown request'); return r; };
 
 // ---------- new rooms asked for by a lead (request_room): room_growth 'ask' → a card the human approves; 'auto' → created at once
-const roomReqs = new Map();   // id -> { id, room_id, slug, name, brief, team, by, reason, status, message_id, created_at }
-let roomReqSeq = 0;
+const roomReqs = new RequestStore('room', ['requested']);   // id -> { id, room_id, slug, name, brief, team, by, reason, status, message_id, created_at }
 const roomReqView = (r) => ({ id: r.id, room_id: r.room_id, slug: r.slug, name: r.name, brief: r.brief, team: r.team, path: r.path || '', by: r.by, reason: r.reason, status: r.status, message_id: r.message_id || 0, created_at: r.created_at });
-const roomReqChanged = (r) => broadcast({ type: 'room_request', request: roomReqView(r) });
+const roomReqChanged = (r) => { roomReqs.save(r); broadcast({ type: 'room_request', request: roomReqView(r) }); };
 function requestRoom(roomId, spec, { by, reason }) {
   if (!hostOnline()) throw new UserError("TropaAI's helper is not running on the computer, so no folder or team can be set up right now");
   const s = roomId ? wakeSettings(roomId) : { room_growth: 'auto' };   // no room: the human asked this agent directly
@@ -3748,7 +3775,7 @@ function requestRoom(roomId, spec, { by, reason }) {
   if (`project:${slug}` === roomId) throw new UserError('that is this room; pick a different name');
   const existing = q.getRoom.get(`project:${slug}`);
   const settingUp = [...jobs.values()].some((j) => j.type === 'create_project' && j.slug === slug && j.status !== 'failed')
-    || [...roomReqs.values()].some((x) => x.slug === slug && x.status === 'created');
+    || [...roomReqs.values()].some((x) => x.slug === slug && x.status === 'created' && Date.now() - (x.created_room_at || 0) < 600e3);
   if (settingUp || (existing && (watcherFor(existing.id) || q.listAgents.all().some((x) => (x.project || '').toLowerCase() === slug))))
     throw new UserError(`#${slug} already exists with a team${settingUp ? ' (or is being set up)' : ''}; post there instead (room "project:${slug}")`);
   const brief = String(spec.brief || '').trim().slice(0, 8000);
@@ -3759,7 +3786,7 @@ function requestRoom(roomId, spec, { by, reason }) {
   if (team && !(host.info.teams || []).some((t) => t.id === team)) throw new UserError(`no ready-made team "${team}"; teams: ${(host.info.teams || []).map((t) => t.id).join(', ') || 'none listed'}`);
   const dup = [...roomReqs.values()].find((r) => r.status === 'requested' && r.slug === slug);
   if (dup) return { status: 'requested', request: dup };
-  const r = { id: ++roomReqSeq, room_id: roomId, slug, name, brief, team, path, untouched: spec.untouched !== false, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now() };
+  const r = { id: roomReqs.nextId(), room_id: roomId, slug, name, brief, team, path, untouched: spec.untouched !== false, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now() };
   roomReqs.set(r.id, r);
   if ((s.room_growth || 'ask') === 'auto') {
     try { createRequestedRoom(r, true); } catch (e) { roomReqs.delete(r.id); throw e; }
@@ -3786,7 +3813,7 @@ function createRequestedRoom(r, auto = false) {
     kickoff: `You lead this new room, created by @${r.by}${from ? ` from ${from}` : ''}. Read the brief in docs/, plan the work, and post the plan here in a few lines.` +
       (from ? ` When there is a result (or a question) for ${from}, post it there with send_message (room "${r.room_id}").` : ` @${r.by} may post here too.`),
     start: true, trust: true, auto_approve: false });
-  r.status = 'created'; r.slug = res.room?.id?.replace(/^project:/, '') || r.slug; roomReqChanged(r);
+  r.status = 'created'; r.created_room_at = Date.now(); r.slug = res.room?.id?.replace(/^project:/, '') || r.slug; roomReqChanged(r);
   shareNote(r.room_id || 'general', `🏠 ${auto ? `@${r.by} created` : `${HUMAN_NAME} approved`} the new room **#${r.slug}**${r.path ? ` in \`${r.path}\`` : ''}. Its folder and team start in a minute, with a lead running it${r.room_id ? '; its lead reports back here' : ''}.`);
   if (!auto) wakeAgentReq(r, `${HUMAN_NAME} approved the new room #${r.slug} (request #${r.id}); it is starting now. Its lead reports back here; you can post to it with send_message (room "project:${r.slug}").`);
   return r;
@@ -3814,10 +3841,9 @@ api.post('/agent-requests/:id/approve', wrap((req) => agentReqView(approveAgentR
 api.post('/agent-requests/:id/deny', wrap((req) => agentReqView(denyAgentReq(agentReqOf(req), String(req.body?.reason || '').slice(0, 200)))));
 
 // ---------- shrinking the team: the human (always confirmed) or the lead (per team_shrink) removes agents ----------
-const rmReqs = new Map();   // id -> { id, room_id, names, by, reason, status, message_id, created_at }
-let rmReqSeq = 0;
+const rmReqs = new RequestStore('removal', ['requested']);   // id -> { id, room_id, names, by, reason, status, message_id, created_at }
 const rmReqView = (r) => ({ id: r.id, room_id: r.room_id, names: r.names, by: r.by, reason: r.reason, status: r.status, message_id: r.message_id || 0, created_at: r.created_at });
-const rmReqChanged = (r) => broadcast({ type: 'removal_request', request: rmReqView(r) });
+const rmReqChanged = (r) => { rmReqs.save(r); broadcast({ type: 'removal_request', request: rmReqView(r) }); };
 const atList = (names) => names.map((n) => '@' + n).join(', ');
 /** Names in `words` that are agents on this room's team (case-insensitive), in their real spelling. */
 function teamMembers(roomId, words) {
@@ -3917,7 +3943,7 @@ function askRemoval(roomId, names, { by, reason }) {
   keepsLead(roomId, names);
   const dup = [...rmReqs.values()].find((r) => r.room_id === roomId && r.status === 'requested' && r.names.join() === names.join());
   if (dup) return dup;
-  const r = { id: ++rmReqSeq, room_id: roomId, names, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now() };
+  const r = { id: rmReqs.nextId(), room_id: roomId, names, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now() };
   rmReqs.set(r.id, r);
   const who = by.toLowerCase() === HUMAN_NAME.toLowerCase() ? 'Remove' : `**@${by} asks to remove**`;
   r.message_id = postNote(roomId, `🗑 ${who === 'Remove' ? `**Remove ${atList(names)} from the team?**` : `${who} ${atList(names)}`}${r.reason ? `\nWhy: ${r.reason}` : ''}\n` +
