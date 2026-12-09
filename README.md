@@ -424,7 +424,7 @@ Type `/` to see the available commands. If an agent's CLI does not have the comm
 The watcher reads each agent's screen and shows the cause when an agent cannot work:
 
 - **Out of credits:** add credits, or change the agent's model.
-- **Usage limit:** for example Claude's 5-hour limit. TropaAI shows the reset time if the CLI shows it.
+- **Usage limit:** for example Claude's 5-hour limit. TropaAI shows the reset time if the CLI shows it. If you have more than one Claude account, switch to another one: refer to [Claude accounts](#claude-accounts).
 - **Rate limited:** the CLI tries again automatically.
 
 The agent shows in violet, and its card shows **Switch model** and **Clone**.
@@ -628,6 +628,21 @@ An agent gets the first key that it finds in this sequence: the project key, the
 TropaAI keeps the keys in `~/.config/tropa/`, outside all project folders, readable only by you. It checks each key with the provider before it saves it. The chat server does not keep or log keys. Agents get the key as an environment variable.
 
 From a terminal: `tropa gemini key|clear|status [--project NAME]` and `tropa openrouter key|clear|status [--project NAME]`.
+
+### Claude accounts
+
+Claude Code agents can use a long-lived token for each Claude account. Save more than one account and switch between them, for example when one account reaches its 5-hour usage limit.
+
+1. **Get a token:** in a terminal, run `claude setup-token` and sign in to the account. The token is valid for one year.
+2. **Save it:** go to **Settings → Claude accounts**. Type a name, for example `work`, paste the token and click **Add**. The first account that you add is in use.
+3. **Switch:** click **Use** on a different account. TropaAI restarts the Claude agents of the running teams. Each agent continues its conversation. Agents that are paused because they are out of credits start again.
+
+- Without a saved account, Claude agents use your normal Claude Code sign-in.
+- Agents on Ollama or OpenRouter do not use the account, and they do not restart.
+- TropaAI keeps the tokens in `~/.config/tropa/claude-accounts/`, readable only by you. The token in use is copied to `~/.config/tropa/claude.token`. The chat server sees only the names and the first and last characters of each token.
+- **A token in `~/.claude/settings.json`:** if its `env` sets `CLAUDE_CODE_OAUTH_TOKEN`, that token wins over the account in use, so a switch has no effect. Settings shows a warning. Click **Move it here** to save that token as an account and remove it from the file. TropaAI keeps a copy of the old file as `settings.json.tropa-backup`.
+
+From a terminal: `tropa claude-token set work` (asks for the token), `tropa claude-token use personal`, `tropa claude-token list` and `tropa claude-token import`. After `use` in a terminal, restart the Claude agents yourself, for example with **Restart all** in the team bar.
 
 ---
 
@@ -907,6 +922,7 @@ Add `--scope user` to use it in all folders.
 | `tropa server up\|down\|status\|logs [-p PORT]` | Run the chat server |
 | `tropa openrouter key\|clear\|status\|models [--project NAME]` | [OpenRouter](#openrouter) key |
 | `tropa gemini key\|clear\|status [--project NAME]` | Gemini API key |
+| `tropa claude-token set [NAME]\|use NAME\|list\|import [NAME]\|clear [NAME]` | [Claude accounts](#claude-accounts) |
 | `tropa tts start\|stop\|status\|logs` | Kokoro voices for read-aloud |
 | `tropa host start\|stop\|status\|logs [--projects-dir DIR]` | The host helper |
 | `tropa update [DIR]` | Update a project's kit |

@@ -167,6 +167,16 @@ def keys_status():
         return {}
 
 
+def claude_accounts_status():
+    """Saved Claude accounts for the monitor: names and masked tokens, never a token."""
+    try:
+        import claude_accounts as ca
+        return {"accounts": ca.accounts(), "override": ca.override()}
+    except Exception as e:
+        log(f"claude accounts: {e}")
+        return {"accounts": [], "override": {}}
+
+
 _CLAUDE = {"at": 0, "info": {}}
 
 
@@ -430,6 +440,36 @@ class Host:
         res.update({k: v for k, v in openrouter_status().items() if k != "error" or not res.get("error")})
         try:
             self.http(f"/host/secret/{job['id']}", res)
+        except Exception as e:
+            log(f"could not answer the chat: {e}")
+
+    def claude_account_job(self, job):
+        """Add, use, remove or import a Claude account from the monitor (Settings → Claude accounts)."""
+        import claude_accounts as ca
+        action, name = job.get("action"), str(job.get("name") or "")
+        res = {"ok": True}
+        try:
+            if action == "add":
+                ca.add(name, job.get("token"), use=bool(job.get("use")))
+                log(f"Claude account {name} saved (from the chat)")
+            elif action == "use":
+                ca.use(name)
+                log(f"Claude agents now use the account {name} (from the chat)")
+            elif action == "remove":
+                ca.remove(name)
+                log(f"Claude account {name} removed (from the chat)")
+            elif action == "import":
+                res["name"] = ca.import_settings(name)
+                log(f"moved the Claude token from {ca.CLAUDE_SETTINGS} into the account {res['name']} (from the chat)")
+            else:
+                raise ValueError(f"unknown action {action}")
+        except ValueError as e:
+            res = {"ok": False, "error": str(e)}
+        except Exception as e:
+            res = {"ok": False, "error": f"could not change the Claude accounts: {e}"}
+        res.update(claude_accounts_status())
+        try:
+            self.http(f"/host/claude-account/{job['id']}", res)
         except Exception as e:
             log(f"could not answer the chat: {e}")
 
@@ -1532,7 +1572,7 @@ class Host:
             try:
                 r = self.http("/host/poll", {"projects_dir": self.projects_dir, "home": os.path.expanduser("~"),
                                               "version": VERSION, "clis": [c for c in CLIS if (opencode_bin() if c == "opencode" else shutil.which(c))],
-                                              "openrouter": openrouter_ready(), "openrouter_info": openrouter_status(), "keys": keys_status(), "claude": claude_status(),
+                                              "openrouter": openrouter_ready(), "openrouter_info": openrouter_status(), "keys": keys_status(), "claude": claude_status(), "claude_accounts": claude_accounts_status(),
                                               "models": self.models(), "folders": self.folders(), "elsewhere": self.elsewhere(),
                                               "blocked": getattr(self, "blocked", []), "picker": self.has_picker(),
                                               "git": git_version(), "git_hint": git_hint(), "tools": tools_catalog(),
@@ -1568,6 +1608,8 @@ class Host:
                     self.openrouter_job(job); continue
                 if job.get("type") == "api_key":
                     self.key_job(job); continue
+                if job.get("type") == "claude_account":
+                    self.claude_account_job(job); continue
                 if job.get("type") == "pick_folder":   # waits for you in the dialog: don't hold up other jobs
                     threading.Thread(target=self.pick_folder, args=(job,), daemon=True).start(); continue
                 if job.get("type") == "project_chat":   # can take a while: don't hold up other jobs

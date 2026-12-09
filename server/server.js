@@ -1799,6 +1799,7 @@ api.post('/host/poll', wrap(async (req, res) => {
     lead_template: (() => { const m = req.body.lead_template; return m && typeof m === 'object' && m.prompt
       ? { role: String(m.role || '').slice(0, 200), model: String(m.model || '').slice(0, 80), prompt: String(m.prompt).slice(0, 6000) } : null; })(),
     keys: sanitizeKeys(req.body.keys, req.body.openrouter_info),
+    claude_accounts: sanitizeClaudeAccounts(req.body.claude_accounts),
     usage: !!req.body.usage,
     ngrok: { installed: !!req.body.ngrok?.installed, authed: !!req.body.ngrok?.authed, version: String(req.body.ngrok?.version || '').slice(0, 40) },
     claude: { installed: !!req.body.claude?.installed, version: String(req.body.claude?.version || '').slice(0, 60), chat: !!req.body.claude?.chat,
@@ -1812,7 +1813,7 @@ api.post('/host/poll', wrap(async (req, res) => {
     stopShares = [...live].filter((id) => !shares.has(id) || !['starting', 'online', 'stopping'].includes(shares.get(id).status));
   }
   // tell the monitor when the host comes online or what it offers changes (e.g. an OpenRouter key was just added)
-  const sig = JSON.stringify([host.info.openrouter_info, host.info.keys, host.info.claude, Object.values(host.info.models).map((m) => m.length), host.info.clis]);
+  const sig = JSON.stringify([host.info.openrouter_info, host.info.keys, host.info.claude, host.info.claude_accounts, Object.values(host.info.models).map((m) => m.length), host.info.clis]);
   if (!wasOn || sig !== host.sig) { host.sig = sig; host.announced = true; broadcast({ type: 'host', host: { connected: true, ...host.info, can_start: canStartHost() } }); }
   const t = Math.min(Math.max(Number(req.body.timeout) || 0, 0), 25) * 1000;
   if (!host.queue.length && t) {
@@ -1966,6 +1967,58 @@ api.post('/host/desktop/:id', wrap((req) => hostAnswer(req, ['claude_desktop'], 
     installed: !!b.installed, agent: str(b.agent, 40), removed: !!b.removed, files: list(b.files), url: str(b.url, 400),
     connected: Array.isArray(b.connected) ? b.connected.slice(0, 50).map((c) => ({ project: str(c?.project, 80), agent: str(c?.agent, 40) })) : [] };
 })));
+// ---------- Claude accounts: long-lived tokens (claude setup-token) saved on the computer; one is in use ----------
+// The tokens stay on the computer: the page sends a new one through here to the host helper, which saves it in
+// ~/.config/tropa/claude-accounts/. This server only sees names and masked tokens.
+function sanitizeClaudeAccounts(c) {
+  c = c && typeof c === 'object' ? c : {};
+  const str = (v, n) => String(v ?? '').slice(0, n);
+  const o = c.override && typeof c.override === 'object' && c.override.masked ? { where: c.override.where === 'env' ? 'env' : 'settings', file: str(c.override.file, 300), masked: str(c.override.masked, 40) } : null;
+  return { accounts: (Array.isArray(c.accounts) ? c.accounts : []).slice(0, 20).map((a) => ({ name: str(a?.name, 40), masked: str(a?.masked, 40), active: a?.active === true })).filter((a) => a.name),
+    override: o };
+}
+/** Restart the Claude Code agents of every running team (not those on Ollama or OpenRouter), so they use the account
+ * now in use. An agent paused as out of credits is resumed first. Returns { rooms, agents }. */
+function restartClaudeAgents(why) {
+  let rooms = 0, agents = 0;
+  for (const roomId of watchers.keys()) {
+    const w = watcherFor(roomId);
+    if (!w) continue;
+    const list = w.agents.filter((a) => (w.profiles?.[a]?.tool || '') === 'claude' && !/^(ollama|openrouter)\//.test(q.getAgent.get(a)?.model || ''));
+    if (!list.length) continue;
+    for (const a of list) {
+      if (pausedOf(roomId, a)?.why === CREDITS_WHY) setAgentPaused(roomId, a, false, '', `▶ \`${a}\` is resumed: ${why}.`);
+      pushEvent(roomId, { type: 'restart', agent: a, quiet: true });
+    }
+    postNote(roomId, `↻ ${why}: restarting ${list.map((a) => '`' + a + '`').join(', ')}. Each agent continues its conversation.`);
+    rooms++; agents += list.length;
+  }
+  return { rooms, agents };
+}
+// { action: 'add', name, token, use } · { action: 'use' | 'remove', name } · { action: 'import', name }: move the token
+// from ~/.claude/settings.json into an account. restart: false keeps the running agents on their old token.
+api.post('/host/claude-accounts', wrap(async (req) => {
+  needHost();
+  const b = req.body || {};
+  const action = ['add', 'use', 'remove', 'import'].includes(b.action) ? b.action : '';
+  if (!action) throw new UserError('unknown action');
+  const name = String(b.name || '').trim();
+  if (!/^[A-Za-z0-9._-]{1,40}$/.test(name) || name.startsWith('.')) throw new UserError('give the account a short name: letters, numbers, dots, dashes or underscores (up to 40), e.g. work');
+  const token = String(b.token || '').trim();
+  if (action === 'add' && !/^[\x21-\x7e]{20,400}$/.test(token)) throw new UserError('that does not look like a Claude token. Run `claude setup-token` in a terminal and paste what it prints (sk-ant-oat…)');
+  const before = (host.info.claude_accounts?.accounts || []).find((a) => a.active)?.name || '';
+  const r = await askHost({ type: 'claude_account', action, name, ...(action === 'add' ? { token, use: b.use === true } : {}) });
+  if (!r.ok) return r;
+  host.info.claude_accounts = { accounts: r.accounts, override: r.override };
+  broadcast({ type: 'host', host: { connected: true, ...host.info, can_start: canStartHost() } });
+  const now = r.accounts.find((a) => a.active)?.name || '';
+  r.restarted = { rooms: 0, agents: 0 };
+  if ((now !== before || (action === 'add' && now === name)) && b.restart !== false)   // a switch, or a new token for the account in use
+    r.restarted = restartClaudeAgents(now ? `${HUMAN_NAME} switched the Claude account to "${now}"` : `${HUMAN_NAME} removed the Claude account in use; Claude agents use the normal sign-in`);
+  return r;
+}));
+api.post('/host/claude-account/:id', wrap((req) => hostAnswer(req, ['claude_account'], (b) => ({
+  ok: !!b.ok, error: String(b.error || '').slice(0, 400), name: String(b.name || '').slice(0, 40), ...sanitizeClaudeAccounts(b) }))));
 api.post('/host/secret/:id', wrap((req) => hostAnswer(req, ['openrouter_key', 'api_key'], (b) =>
   ({ ok: !!b.ok, error: String(b.error || '').slice(0, 300), models: Number(b.models) || 0, masked: String(b.masked || '').slice(0, 40),
     source: ['env', 'file', 'project'].includes(b.source) ? b.source : '', ready: !!b.ready }))));

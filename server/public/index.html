@@ -228,6 +228,17 @@
       <div id="keysSet"></div>
       <small class="mut" style="display:block;margin-top:4px"><b>OpenRouter</b>: one key for hundreds of hosted models (“Runs on → OpenRouter”). <b>Gemini</b>: for Gemini CLI agents; without a key they use your Google sign-in. A project can have its own keys: <b>Keys</b> in its ▦ Team view. Keys are saved on this computer, outside every project folder.</small>
     </div>
+    <div class="set-sec keys-set">
+      <span class="h">Claude accounts</span>
+      <div id="claudeAcc"></div>
+      <div class="ca-add">
+        <input id="caName" placeholder="Name, e.g. work" autocomplete="off" spellcheck="false" maxlength="40" aria-label="Account name">
+        <input id="caToken" type="password" placeholder="Token from claude setup-token" autocomplete="off" spellcheck="false" aria-label="Token">
+        <button type="button" class="linkbtn" id="caAddBtn">Add</button>
+      </div>
+      <div class="err" id="caErr"></div>
+      <small class="mut" style="display:block;margin-top:4px">For Claude Code agents. To get a token, run <code>claude setup-token</code> in a terminal and sign in to the account. The token is valid for one year. When an account reaches its usage limit, click <b>Use</b> on a different account: TropaAI restarts the Claude agents and each agent continues its conversation. Tokens are saved on this computer in <code>~/.config/tropa/claude-accounts/</code>.</small>
+    </div>
     <div class="about">TropaAI · built by Mark Allan Meriales with Claude (Anthropic)</div>
     <div class="btns"><button type="button" id="ttsTest">Test voice</button><button class="primary" value="close">Done</button></div>
   </form>

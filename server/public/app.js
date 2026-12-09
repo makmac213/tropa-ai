@@ -2017,7 +2017,58 @@
     return { own: false, html: `No key: ${KEYS[prov].none}` };
   }
   const kd = { prov: 'openrouter', project: '' };
+  // ---------- Claude accounts: setup tokens saved on this computer; switch to another when one reaches its usage limit ----------
+  function renderClaudeAccounts() {
+    const h = state.host || {}, ca = h.claude_accounts || { accounts: [] }, box = $('#claudeAcc');
+    if (!box) return;
+    const rows = (ca.accounts || []).map((a) => `<div class="set-status"><b>${esc(a.name)}</b><span class="st"><code>${esc(a.masked)}</code>${a.active ? ' · <span class="ok">in use</span>' : ''}</span>` +
+      `${a.active ? '' : `<button type="button" class="linkbtn" data-ca-use="${esc(a.name)}">Use</button>`}<button type="button" class="linkbtn" data-ca-remove="${esc(a.name)}">Remove</button></div>`);
+    if (!rows.length) rows.push(`<div class="set-status"><span class="st">${h.connected ? 'No accounts saved. Claude agents use your normal Claude Code sign-in.' : helperOff('the accounts cannot be shown')}</span></div>`);
+    const o = ca.override;
+    if (o) rows.push(`<div class="set-status warn"><span class="st">${o.where === 'settings'
+      ? `<code>${esc(o.file)}</code> sets CLAUDE_CODE_OAUTH_TOKEN (<code>${esc(o.masked)}</code>). That token wins over the account in use here, so a switch does nothing until you move it.`
+      : `CLAUDE_CODE_OAUTH_TOKEN is set where TropaAI's helper runs (<code>${esc(o.masked)}</code>). Agents use it instead of the account in use here. Remove it from your shell profile, then restart TropaAI.`}</span>` +
+      `${o.where === 'settings' ? '<button type="button" class="linkbtn" data-ca-import>Move it here</button>' : ''}</div>`);
+    box.innerHTML = rows.join('');
+    $('#caAddBtn').disabled = !h.connected;
+  }
+  async function claudeAccount(body) {
+    $('#caErr').textContent = '';
+    try {
+      const r = await api('/host/claude-accounts', { method: 'POST', body });
+      if (!r.ok) { $('#caErr').textContent = r.error || 'That did not work.'; return null; }
+      state.host = { ...state.host, claude_accounts: { accounts: r.accounts, override: r.override } };
+      renderClaudeAccounts();
+      const now = r.accounts.find((a) => a.active)?.name, n = r.restarted?.agents || 0;
+      infoInline(n ? `Claude agents now use ${now ? `"${now}"` : 'your normal sign-in'}: restarting ${n} agent${n === 1 ? '' : 's'}.` : now ? `Claude agents use "${now}" from their next start.` : 'Saved.');
+      return r;
+    } catch (err) { $('#caErr').textContent = err.message; return null; }
+  }
+  async function addClaudeAccount() {
+    const name = $('#caName').value.trim(), token = $('#caToken').value.trim();
+    if (!name || !token) { $('#caErr').textContent = 'Give the account a name and paste its token.'; return; }
+    $('#caAddBtn').disabled = true;
+    if (await claudeAccount({ action: 'add', name, token })) { $('#caName').value = ''; $('#caToken').value = ''; }
+    $('#caAddBtn').disabled = !state.host?.connected;
+  }
+  $('#caAddBtn').addEventListener('click', addClaudeAccount);
+  $('#caToken').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addClaudeAccount(); } });
+  $('#claudeAcc').addEventListener('click', async (e) => {
+    const u = e.target.closest('[data-ca-use]'), rm = e.target.closest('[data-ca-remove]'), im = e.target.closest('[data-ca-import]');
+    if (u && confirm(`Switch Claude agents to the account "${u.dataset.caUse}"?\n\nThe Claude agents of running teams restart now. Each agent continues its conversation.`)) await claudeAccount({ action: 'use', name: u.dataset.caUse });
+    if (rm) {
+      const a = (state.host?.claude_accounts?.accounts || []).find((x) => x.name === rm.dataset.caRemove);
+      if (confirm(`Remove the Claude account "${rm.dataset.caRemove}" from this computer?${a?.active ? '\n\nIt is in use: the Claude agents restart and use your normal Claude Code sign-in.' : ''}`)) await claudeAccount({ action: 'remove', name: rm.dataset.caRemove });
+    }
+    if (im) {
+      const taken = new Set((state.host?.claude_accounts?.accounts || []).map((x) => x.name));
+      let def = 'main'; for (let i = 2; taken.has(def); i++) def = `main${i}`;
+      const name = prompt('A name for this account (TropaAI keeps a copy of the old settings file next to it):', def);
+      if (name) await claudeAccount({ action: 'import', name: name.trim() });
+    }
+  });
   function renderKeys() {
+    renderClaudeAccounts();
     const h = state.host || {};
     $('#keysSet').innerHTML = Object.entries(KEYS).map(([p, k]) => {
       const o = keyOf(p), n = p === 'openrouter' ? orModels('claude').length : 0, own = Object.keys(keysInfo().projects || {}).filter((sl) => projKey(sl, p)).length;

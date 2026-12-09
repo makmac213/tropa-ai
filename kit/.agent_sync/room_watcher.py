@@ -276,15 +276,18 @@ def limit_in(rows):
     return None
 
 
-def limit_alert(cfg, a, kind, line, resets):
+def limit_alert(cfg, a, kind, line, resets, tool=""):
     h = cfg["human"]
+    other = ("To keep going now, switch to another Claude account (⚙ Settings → Claude accounts → **Use**), switch its model "
+             "(**Model** on its card in ▦ Team) or **Clone** it on another model." if tool == "claude" else
+             "To keep going now, switch its model (**Model** on its card in ▦ Team) or **Clone** it on another model.")
     if kind == "credits":
         return (f"@{h} 💳 `{a}` is out of credits with its AI provider, so TropaAI pauses it: nothing is typed into it until "
                 f"you resume it. Top up that account, then click **Resume** on its card in ▦ Team (or in the team list). Or switch "
                 f"`{a}` to another model (**Model**) or **Clone** it on another model.\n> {line}")
     if kind == "limit":
         return (f"@{h} ⏳ `{a}` reached its usage limit{f', which resets {resets}' if resets else ''}, so it is paused until then. "
-                f"To keep going now, switch its model (**Model** on its card in ▦ Team) or **Clone** it on another model.\n> {line}")
+                f"{other}\n> {line}")
     return (f"🐢 `{a}` has been rate-limited by its AI provider for over a minute. It tries again automatically; "
             f"if this keeps happening, switch it to another model.\n> {line}")
 
@@ -1236,7 +1239,7 @@ class Watcher:
                     self.limit_since[a] = first = (sig, now)
                 if self.limit_alerted.get(a) != sig and (lim[0] != "rate" or now - first[1] >= 60):
                     self.limit_alerted[a] = sig
-                    say(self.cfg, limit_alert(self.cfg, a, *lim))
+                    say(self.cfg, limit_alert(self.cfg, a, *lim, tool=agent_tool(self.cfg, a)))
                     log(f"{a}: {lim[0]} limit on screen; posted to room")
             else:
                 self.limit_since.pop(a, None); self.limit_alerted.pop(a, None); self.probe_at.pop(a, None)
