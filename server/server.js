@@ -1829,6 +1829,7 @@ api.post('/host/poll', wrap(async (req, res) => {
       ? { role: String(m.role || '').slice(0, 200), model: String(m.model || '').slice(0, 80), prompt: String(m.prompt).slice(0, 6000) } : null; })(),
     keys: sanitizeKeys(req.body.keys, req.body.openrouter_info),
     claude_accounts: sanitizeClaudeAccounts(req.body.claude_accounts),
+    codex_accounts: sanitizeCodexAccounts(req.body.codex_accounts),
     usage: !!req.body.usage,
     ngrok: { installed: !!req.body.ngrok?.installed, authed: !!req.body.ngrok?.authed, version: String(req.body.ngrok?.version || '').slice(0, 40) },
     claude: { installed: !!req.body.claude?.installed, version: String(req.body.claude?.version || '').slice(0, 60), chat: !!req.body.claude?.chat,
@@ -1842,7 +1843,7 @@ api.post('/host/poll', wrap(async (req, res) => {
     stopShares = [...live].filter((id) => !shares.has(id) || !['starting', 'online', 'stopping'].includes(shares.get(id).status));
   }
   // tell the monitor when the host comes online or what it offers changes (e.g. an OpenRouter key was just added)
-  const sig = JSON.stringify([host.info.openrouter_info, host.info.keys, host.info.claude, host.info.claude_accounts, Object.values(host.info.models).map((m) => m.length), host.info.clis]);
+  const sig = JSON.stringify([host.info.openrouter_info, host.info.keys, host.info.claude, host.info.claude_accounts, host.info.codex_accounts, Object.values(host.info.models).map((m) => m.length), host.info.clis]);
   if (!wasOn || sig !== host.sig) { host.sig = sig; host.announced = true; broadcast({ type: 'host', host: { connected: true, ...host.info, can_start: canStartHost() } }); }
   const t = Math.min(Math.max(Number(req.body.timeout) || 0, 0), 25) * 1000;
   if (!host.queue.length && t) {
@@ -2006,14 +2007,14 @@ function sanitizeClaudeAccounts(c) {
   return { accounts: (Array.isArray(c.accounts) ? c.accounts : []).slice(0, 20).map((a) => ({ name: str(a?.name, 40), masked: str(a?.masked, 40), active: a?.active === true })).filter((a) => a.name),
     override: o };
 }
-/** Restart the Claude Code agents of every running team (not those on Ollama or OpenRouter), so they use the account
- * now in use. An agent paused as out of credits is resumed first. Returns { rooms, agents }. */
-function restartClaudeAgents(why) {
+/** Restart the agents of one CLI (claude, codex) in every running team (not those on Ollama or OpenRouter), so they
+ * use the account now in use. An agent paused as out of credits is resumed first. Returns { rooms, agents }. */
+function restartClaudeAgents(why, tool = 'claude') {
   let rooms = 0, agents = 0;
   for (const roomId of watchers.keys()) {
     const w = watcherFor(roomId);
     if (!w) continue;
-    const list = w.agents.filter((a) => (w.profiles?.[a]?.tool || '') === 'claude' && !/^(ollama|openrouter)\//.test(q.getAgent.get(a)?.model || ''));
+    const list = w.agents.filter((a) => (w.profiles?.[a]?.tool || '') === tool && !/^(ollama|openrouter)\//.test(q.getAgent.get(a)?.model || ''));
     if (!list.length) continue;
     for (const a of list) {
       if (pausedOf(roomId, a)?.why === CREDITS_WHY) setAgentPaused(roomId, a, false, '', `▶ \`${a}\` is resumed: ${why}.`);
@@ -2048,6 +2049,37 @@ api.post('/host/claude-accounts', wrap(async (req) => {
 }));
 api.post('/host/claude-account/:id', wrap((req) => hostAnswer(req, ['claude_account'], (b) => ({
   ok: !!b.ok, error: String(b.error || '').slice(0, 400), name: String(b.name || '').slice(0, 40), ...sanitizeClaudeAccounts(b) }))));
+// ---------- Codex accounts: ChatGPT sign-ins (or API keys) saved on the computer; one is in ~/.codex/auth.json ----------
+// The tokens never leave the computer: the host helper saves a copy of auth.json for each account and copies one back
+// to switch. A new account signs in with `codex login` in the browser of the computer that runs TropaAI.
+function sanitizeCodexAccounts(c) {
+  c = c && typeof c === 'object' ? c : {};
+  const str = (v, n) => String(v ?? '').slice(0, n);
+  const l = c.login && typeof c.login === 'object' && c.login.name ? c.login : null;
+  return { accounts: (Array.isArray(c.accounts) ? c.accounts : []).slice(0, 20).map((a) => ({ name: str(a?.name, 40), who: str(a?.who, 120), plan: str(a?.plan, 30), active: a?.active === true })).filter((a) => a.name),
+    file: c.file === true,
+    login: l ? { name: str(l.name, 40), ...(l.done ? { done: true } : {}), ...(l.error ? { error: str(l.error, 300) } : {}),
+      ...(typeof l.url === 'string' ? { url: /^https:\/\//.test(l.url) ? str(l.url, 2000) : '', started: Math.floor(Number(l.started) || 0) } : {}) } : {} };
+}
+// { action: 'save' | 'login' | 'use' | 'remove', name } · { action: 'cancel' }: stop a sign-in. A switch restarts the Codex agents.
+api.post('/host/codex-accounts', wrap(async (req) => {
+  needHost();
+  const b = req.body || {};
+  const action = ['save', 'login', 'use', 'remove', 'cancel'].includes(b.action) ? b.action : '';
+  if (!action) throw new UserError('unknown action');
+  const name = String(b.name || '').trim();
+  if (action !== 'cancel' && (!/^[A-Za-z0-9._-]{1,40}$/.test(name) || name.startsWith('.'))) throw new UserError('give the account a short name: letters, numbers, dots, dashes or underscores (up to 40), e.g. work');
+  const before = (host.info.codex_accounts?.accounts || []).find((a) => a.active)?.name || '';
+  const r = await askHost({ type: 'codex_account', action, name });
+  if (r.accounts) { host.info.codex_accounts = { accounts: r.accounts, file: r.file, login: r.login }; broadcast({ type: 'host', host: { connected: true, ...host.info, can_start: canStartHost() } }); }
+  if (!r.ok) return r;
+  const now = r.accounts.find((a) => a.active)?.name || '';
+  r.restarted = { rooms: 0, agents: 0 };
+  if (action === 'use' && now !== before && b.restart !== false) r.restarted = restartClaudeAgents(`${HUMAN_NAME} switched the Codex account to "${now}"`, 'codex');
+  return r;
+}));
+api.post('/host/codex-account/:id', wrap((req) => hostAnswer(req, ['codex_account'], (b) => ({
+  ok: !!b.ok, error: String(b.error || '').slice(0, 400), ...sanitizeCodexAccounts(b) }))));
 api.post('/host/secret/:id', wrap((req) => hostAnswer(req, ['openrouter_key', 'api_key'], (b) =>
   ({ ok: !!b.ok, error: String(b.error || '').slice(0, 300), models: Number(b.models) || 0, masked: String(b.masked || '').slice(0, 40),
     source: ['env', 'file', 'project'].includes(b.source) ? b.source : '', ready: !!b.ready }))));

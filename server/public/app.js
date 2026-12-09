@@ -2106,8 +2106,59 @@
       if (name) await claudeAccount({ action: 'import', name: name.trim() });
     }
   });
+  // ---------- Codex accounts: ChatGPT sign-ins saved on this computer; the one in use is ~/.codex/auth.json ----------
+  function renderCodexAccounts() {
+    const h = state.host || {}, cx = h.codex_accounts || { accounts: [] }, box = $('#codexAcc');
+    if (!box) return;
+    const l = cx.login || {};
+    if (l.done && state.cxSeen !== `done:${l.name}`) { state.cxSeen = `done:${l.name}`; state.cxNote = `Saved the Codex account "${l.name}".`; }
+    if (l.error && state.cxSeen !== `err:${l.name}:${l.error}`) { state.cxSeen = `err:${l.name}:${l.error}`; state.cxNote = ''; $('#cxErr').textContent = `Sign-in for "${l.name}": ${l.error}`; }
+    const rows = (cx.accounts || []).map((a) => `<div class="set-status"><b>${esc(a.name)}</b><span class="st">${esc(a.who)}${a.plan && a.plan !== 'api' ? ` · ${esc(a.plan)}` : ''}${a.active ? ' · <span class="ok">in use</span>' : ''}</span>` +
+      `${a.active ? '' : `<button type="button" class="linkbtn" data-cx-use="${esc(a.name)}">Use</button>`}<button type="button" class="linkbtn" data-cx-remove="${esc(a.name)}">Remove</button></div>`);
+    if (!rows.length) rows.push(`<div class="set-status"><span class="st">${!h.connected ? helperOff('the accounts cannot be shown')
+      : !(h.clis || []).includes('codex') ? 'Codex is not installed on this computer.'
+      : cx.file ? 'No accounts saved. Click <b>Save current</b> to keep the account that Codex uses now.'
+      : 'Codex is not signed in on this computer, or it keeps its sign-in in the system keyring. Click <b>Sign in</b> to add an account.'}</span></div>`);
+    if (l.url !== undefined && !l.done && !l.error) rows.push(`<div class="set-status warn"><span class="st">Signing in to "${esc(l.name)}": finish in the browser.${l.url ? '' : ' Waiting for Codex to open the sign-in page…'}</span>` +
+      `${l.url ? `<a class="linkbtn" href="${esc(l.url)}" target="_blank" rel="noopener">Open the sign-in page</a>` : ''}<button type="button" class="linkbtn" data-cx-cancel>Stop</button></div>`);
+    if (state.cxNote) rows.push(`<div class="set-status ok"><span class="st">${esc(state.cxNote)}</span></div>`);
+    box.innerHTML = rows.join('');
+    $('#cxLoginBtn').disabled = $('#cxSaveBtn').disabled = !h.connected;
+  }
+  async function codexAccount(body) {
+    $('#cxErr').textContent = ''; state.cxNote = '';
+    try {
+      const r = await api('/host/codex-accounts', { method: 'POST', body });
+      if (r.accounts) state.host = { ...state.host, codex_accounts: { accounts: r.accounts, file: r.file, login: r.login } };
+      if (!r.ok) { $('#cxErr').textContent = r.error || 'That did not work.'; renderCodexAccounts(); return null; }
+      const now = r.accounts.find((a) => a.active)?.name, n = r.restarted?.agents || 0;
+      if (body.action === 'use') state.cxNote = n ? `Codex agents now use "${now}": restarting ${n} agent${n === 1 ? '' : 's'}.` : `Codex agents use "${now}" from their next start.`;
+      else if (body.action === 'save') state.cxNote = `Saved the current Codex sign-in as "${body.name}".`;
+      renderCodexAccounts();
+      return r;
+    } catch (err) { $('#cxErr').textContent = err.message; return null; }
+  }
+  for (const [id, action] of [['#cxLoginBtn', 'login'], ['#cxSaveBtn', 'save']]) {
+    $(id).addEventListener('click', async () => {
+      const name = $('#cxName').value.trim();
+      if (!name) { $('#cxErr').textContent = 'Give the account a name first, e.g. work.'; return; }
+      $(id).disabled = true;
+      if (await codexAccount({ action, name })) $('#cxName').value = '';
+      $(id).disabled = !state.host?.connected;
+    });
+  }
+  $('#codexAcc').addEventListener('click', async (e) => {
+    const u = e.target.closest('[data-cx-use]'), rm = e.target.closest('[data-cx-remove]'), st = e.target.closest('[data-cx-cancel]');
+    if (u && confirm(`Switch Codex agents to the account "${u.dataset.cxUse}"?\n\nThe Codex agents of running teams restart now. Each agent continues its conversation. Codex in your own terminals uses this account too.`)) await codexAccount({ action: 'use', name: u.dataset.cxUse });
+    if (rm) {
+      const a = (state.host?.codex_accounts?.accounts || []).find((x) => x.name === rm.dataset.cxRemove);
+      if (confirm(`Remove the saved Codex account "${rm.dataset.cxRemove}" from this computer?${a?.active ? '\n\nIt is in use: Codex stays signed in to it, but you cannot switch back to it here.' : ''}`)) await codexAccount({ action: 'remove', name: rm.dataset.cxRemove });
+    }
+    if (st) await codexAccount({ action: 'cancel' });
+  });
   function renderKeys() {
     renderClaudeAccounts();
+    renderCodexAccounts();
     const h = state.host || {};
     $('#keysSet').innerHTML = Object.entries(KEYS).map(([p, k]) => {
       const o = keyOf(p), n = p === 'openrouter' ? orModels('claude').length : 0, own = Object.keys(keysInfo().projects || {}).filter((sl) => projKey(sl, p)).length;

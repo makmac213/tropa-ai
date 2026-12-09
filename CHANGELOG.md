@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Codex accounts.** Save more than one ChatGPT account for Codex agents in **Settings → Codex accounts**, and click **Use** to switch when one reaches its usage limit. **Sign in** adds an account in the browser without signing out of the one in use. A switch restarts the Codex agents, and each agent continues its conversation. From a terminal: `tropa codex-account`.
 - **Live code in the Team view.** Under each agent's terminal, you see the file that the agent changes, with the changed lines marked, and the files that it changed. It uses no tokens: the room watcher reads the files on your computer. Secret files are never shown, and lines that look like secrets are hidden. It is on by default. Turn it off in **Settings → Agents → Stream code changes**, or for one project in its team settings. Run `tropa update` in older projects.
 - **Clearer wording in the app.** The page, the chat notes from TropaAI and the watcher, error messages and the instructions that agents get now use Simplified Technical English: no contractions, shorter sentences and no idioms. Some labels change, for example **Do not ask** and **Do not allow**.
 - **A shorter README in Simplified Technical English.** The README is about half as long, with short sentences, one instruction for each step and the same term for the same thing. `docs/WRITING.md` gives the rules for all project text.
