@@ -19,6 +19,7 @@
 #   tropa openrouter key|clear|status|models [--project NAME]   OpenRouter API key, global or for one project (or ⚙ Settings → API keys)
 #   tropa gemini key|clear|status [--project NAME]               Gemini API key for Gemini CLI and agy agents, global or for one project
 #   tropa claude-token set [NAME]|use NAME|list|import|clear  Claude accounts for agents (tokens from `claude setup-token`)
+#   tropa codex-account save NAME|login NAME|use NAME|list|remove NAME  Codex accounts for agents (ChatGPT sign-ins)
 #   tropa tts start|stop|status|logs        Kokoro voices for "Read aloud" (one per machine, started by server up)
 #   tropa update [DIR]                      refresh a project's kit to this tropa version
 #   tropa open [-p PORT]                    open TropaAI in the browser (and connect a new browser to it)
@@ -913,6 +914,28 @@ PY
                          [ -n "$a" ] || die "no Claude account is in use"; python3 "$CA" remove "$a"; fi
                     info "   Restart the Claude agents to apply it." ;;
             *) die "usage: tropa claude-token set [NAME] | use NAME | list | import [NAME] | clear [NAME]" ;;
+        esac ;;
+    codex-account|codex-accounts) shift
+        XA="$TROPA_HOME/kit/.agent_sync/codex_accounts.py"
+        case "${1:-list}" in
+            save|login) [ -n "${2:-}" ] || die "usage: tropa codex-account $1 NAME"
+                    python3 "$XA" "$1" "$2" || exit 1
+                    info "   Switch accounts with: tropa codex-account use NAME (or in the chat: Settings → Codex accounts)" ;;
+            use)    [ -n "${2:-}" ] || die "usage: tropa codex-account use NAME"
+                    python3 "$XA" use "$2" || exit 1
+                    info "   Restart the Codex agents to use it (the chat does this for you when you switch there)." ;;
+            remove) [ -n "${2:-}" ] || die "usage: tropa codex-account remove NAME"
+                    python3 "$XA" remove "$2" ;;
+            list|status)
+                    python3 "$XA" list | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+if not d["accounts"]:
+    print("⏹  no Codex accounts saved. Save the sign-in Codex uses now: tropa codex-account save NAME" if d["file"] else "⏹  Codex is not signed in here (or keeps its sign-in in the system keyring). Add one: tropa codex-account login NAME")
+for a in d["accounts"]:
+    print(("▶ " if a["active"] else "  ") + a["name"].ljust(20) + " " + a["who"] + (" · " + a["plan"] if a["plan"] and a["plan"] != "api" else "") + ("   (in use)" if a["active"] else ""))
+' ;;
+            *) die "usage: tropa codex-account save NAME | login NAME | use NAME | list | remove NAME" ;;
         esac ;;
     design) shift
         case "${1:-list}" in

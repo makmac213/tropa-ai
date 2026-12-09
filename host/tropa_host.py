@@ -177,6 +177,16 @@ def claude_accounts_status():
         return {"accounts": [], "override": {}}
 
 
+def codex_accounts_status():
+    """Saved Codex accounts for the monitor: names, emails and plans, never a token."""
+    try:
+        import codex_accounts as xa
+        return xa.accounts()
+    except Exception as e:
+        log(f"codex accounts: {e}")
+        return {"accounts": [], "file": False, "login": {}}
+
+
 _CLAUDE = {"at": 0, "info": {}}
 
 
@@ -509,6 +519,34 @@ class Host:
         res.update(claude_accounts_status())
         try:
             self.http(f"/host/claude-account/{job['id']}", res)
+        except Exception as e:
+            log(f"could not answer the chat: {e}")
+
+    def codex_account_job(self, job):
+        """Save, sign in, use, remove a Codex account, or stop a sign-in, from the monitor (Settings → Codex accounts)."""
+        import codex_accounts as xa
+        action, name = job.get("action"), str(job.get("name") or "")
+        res = {"ok": True}
+        try:
+            if action == "save":
+                xa.save(name); log(f"Codex sign-in saved as {name} (from the chat)")
+            elif action == "login":
+                xa.login(name); log(f"Codex sign-in for {name} started (from the chat): the browser opens")
+            elif action == "use":
+                xa.use(name); log(f"Codex agents now use the account {name} (from the chat)")
+            elif action == "remove":
+                xa.remove(name); log(f"Codex account {name} removed (from the chat)")
+            elif action == "cancel":
+                xa.cancel_login(); log("Codex sign-in stopped (from the chat)")
+            else:
+                raise ValueError(f"unknown action {action}")
+        except ValueError as e:
+            res = {"ok": False, "error": str(e)}
+        except Exception as e:
+            res = {"ok": False, "error": f"could not change the Codex accounts: {e}"}
+        res.update(codex_accounts_status())
+        try:
+            self.http(f"/host/codex-account/{job['id']}", res)
         except Exception as e:
             log(f"could not answer the chat: {e}")
 
@@ -1609,15 +1647,16 @@ class Host:
         ok = None
         while True:
             try:
+                codex_acc = codex_accounts_status()   # a Codex sign-in in progress: ask again every 3 s, so it shows when done
                 r = self.http("/host/poll", {"projects_dir": self.projects_dir, "home": os.path.expanduser("~"),
                                               "version": VERSION, "clis": [c for c in CLIS if (opencode_bin() if c == "opencode" else shutil.which(c))],
-                                              "openrouter": openrouter_ready(), "openrouter_info": openrouter_status(), "keys": keys_status(), "claude": claude_status(), "claude_accounts": claude_accounts_status(),
+                                              "openrouter": openrouter_ready(), "openrouter_info": openrouter_status(), "keys": keys_status(), "claude": claude_status(), "claude_accounts": claude_accounts_status(), "codex_accounts": codex_acc,
                                               "models": self.models(), "folders": self.folders(), "elsewhere": self.elsewhere(),
                                               "blocked": getattr(self, "blocked", []), "picker": self.has_picker(),
                                               "git": git_version(), "git_hint": git_hint(), "tools": tools_catalog(),
                                               "design_systems": design_catalog(), "teams": teams_catalog(), "lead_template": lead_template(),
                                               "ngrok": self.ngrok_info(), "shares": self.shares.ids(), "usage": self.usage_on,
-                                              "timeout": 20}, timeout=35)
+                                              "timeout": 3 if codex_acc.get("login", {}).get("url") is not None else 20}, timeout=35)
                 if ok is not True:
                     log("connected"); ok = True
                     self.usage_sent, self.usage_at = None, 0     # (re)send usage to a server that may have restarted
@@ -1649,6 +1688,8 @@ class Host:
                     self.key_job(job); continue
                 if job.get("type") == "claude_account":
                     self.claude_account_job(job); continue
+                if job.get("type") == "codex_account":   # a sign-in waits up to a few seconds for codex to print its link
+                    threading.Thread(target=self.codex_account_job, args=(job,), daemon=True).start(); continue
                 if job.get("type") == "pick_folder":   # waits for you in the dialog: don't hold up other jobs
                     threading.Thread(target=self.pick_folder, args=(job,), daemon=True).start(); continue
                 if job.get("type") == "project_chat":   # can take a while: don't hold up other jobs

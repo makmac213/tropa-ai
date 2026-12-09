@@ -19,6 +19,8 @@ const WAKE_DEFAULTS = { lead: '', wake: 'auto', wake_rules: 'smart', max_wakes_p
   // quiet with unfinished cards gets the lead going again. The watcher tries an agent again once its limit resets and
   // interrupts a step that hangs. (The host helper restarts agents whose CLI stopped, auto-heal or not.)
   auto_heal: true,
+  // Live code: the file each agent changes, shown next to its screen. '' = as in Settings (on unless turned off there), 'on', 'off'
+  stream_code: '',
   // passing the lead "for today": who gets it back, and when (0 = for good)
   lead_back: '', lead_until: 0,
   // agents taken off work for now (out of credits, or by hand): { name: { since, why } }. Nothing is typed into them

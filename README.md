@@ -291,6 +291,7 @@ In a project room, click **Team**. You see the terminal of each agent live, with
 - **Layouts:** **Screens**, **1 / 2 / 3** per row, or **Graph**. The graph shows the lead in the middle and you at the top. The color of each ring shows the status: green is working, amber needs approval, violet is a limit or no credits, cyan is a background process, gray is idle. Arrows show who mentioned whom in the last 60 messages. Click an agent to open its terminal. Drag an agent to move it.
 - **Agent card buttons:** **Model**, **Wake**, **Restart**, **Clone**, **Remove**.
 - **Team bar:** **Auto-wake**, **Auto-approve**, **Wake all**, **Restart all**, **Add agent** and the team settings. **Restart all** restarts all agents with the current settings, for example after you change Auto-approve. Each agent continues its conversation.
+- **Live code:** under each terminal, the file that the agent changes, with the changed lines marked, and a list of the files it changed. It uses no tokens: the room watcher reads the files on your computer every few seconds while an agent works. A file in an agent's own worktree (branch `<agent>/...`) belongs to that agent. A file in the main folder belongs to the working agent whose terminal names the file. TropaAI never shows secret files (`.env`, keys, certificates), and it hides lines that look like secrets. To turn it off for all projects, clear **Settings → Agents → Stream code changes**. To set it for one project, use **Stream code changes** in the team settings.
 - **Filter:** type part of a name to show only those agents. **Only active** hides agents that were idle for more than 10 minutes. The lead always shows.
 - **Start the team:** if the team is not running, click **Start the team**. `tropa panel` → 3 does the same.
 - The settings stay in sync with `.agent_sync/settings.json`. You can edit either one.
@@ -661,6 +662,23 @@ Claude Code agents can use a long-lived token for each Claude account. Save more
 - **A token in `~/.claude/settings.json`:** if its `env` sets `CLAUDE_CODE_OAUTH_TOKEN`, that token wins over the account in use, so a switch has no effect. Settings shows a warning. Click **Move it here** to save that token as an account and remove it from the file. TropaAI keeps a copy of the old file as `settings.json.tropa-backup`.
 
 From a terminal: `tropa claude-token set work` (asks for the token), `tropa claude-token use personal`, `tropa claude-token list` and `tropa claude-token import`. After `use` in a terminal, restart the Claude agents yourself, for example with **Restart all** in the team bar.
+
+### Codex accounts
+
+Codex agents can use more than one ChatGPT account. Switch between them, for example when one account reaches its usage limit.
+
+1. **Save the account that Codex uses now:** go to **Settings → Codex accounts**. Type a name, for example `work`, and click **Save current**.
+2. **Add another account:** type a name and click **Sign in**. The Codex sign-in page opens in the browser on the computer that runs TropaAI. Sign in there. The sign-in that Codex uses now does not change. If the page does not open, click **Open the sign-in page**.
+3. **Switch:** click **Use** on a different account. TropaAI restarts the Codex agents of the running teams. Each agent continues its conversation.
+
+- Codex keeps its sign-in in `~/.codex/auth.json`. A switch copies the account's sign-in into that file, so Codex in your own terminals uses the same account. Your Codex conversations stay where they are.
+- Codex renews its tokens and writes them to `auth.json`. Before each switch, TropaAI copies that file back to its account, so a saved account does not expire.
+- If a sign-in that is not saved is in use when you switch, TropaAI saves it as `main` first.
+- TropaAI keeps a copy of each sign-in in `~/.config/tropa/codex-accounts/`, readable only by you. The chat server sees only the names, emails and plans.
+- If Codex keeps its sign-in in the system keyring (`cli_auth_credentials_store = "keyring"`), there is no file to save. Remove that setting from `~/.codex/config.toml` and sign in again.
+- Agents on Ollama or OpenRouter do not use the account, and they do not restart.
+
+From a terminal: `tropa codex-account save work`, `tropa codex-account login home` (opens the browser), `tropa codex-account use home`, `tropa codex-account list` and `tropa codex-account remove home`. After `use` in a terminal, restart the Codex agents yourself, for example with **Restart all** in the team bar.
 
 ---
 

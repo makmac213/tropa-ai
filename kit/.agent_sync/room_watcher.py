@@ -35,6 +35,10 @@ try:
 except ImportError:   # mid `tropa update`, like slash below
     team_skills = None
 try:
+    import live_code
+except Exception:   # an older kit without it: no Live code panel
+    live_code = None
+try:
     import slash
 except ImportError:   # mid `tropa update`: slash.py isn't copied yet; its arrival restarts the watcher
     slash = None
@@ -656,6 +660,10 @@ class Watcher:
         self.renames = {}       # agent -> new name, applied once the agent is idle
         self.sent_panes = {}    # agent -> (text, state) last sent
         self.last_pane_post = 0
+        self.stream_code = True     # TropaAI's "Stream code changes" for this project (poll reply)
+        self.live = live_code.LiveCode(self.cfg.get("code_dir") or self.cfg["root"]) if live_code else None
+        self.code = {}              # agent -> latest Live code payload
+        self.last_code_scan, self.code_busy = 0, 0
         self.last_capture = 0
         self.docs_sig = None    # last docs list sent to TropaAI
         self.last_docs = 0      # last scan
@@ -696,8 +704,9 @@ class Watcher:
                                            "tmux_session": self.cfg["tmux_session"],
                                            "settings": local, "settings_changed": changed,
                                            "profiles": self.profiles(agents),
-                                           "timeout": timeout, "caps": ["rename_agent", "keys", "activity", "agent_options"] + (["slash"] if slash else []) + (["skills"] if team_skills else [])}, timeout=timeout + 10)
+                                           "timeout": timeout, "caps": ["rename_agent", "keys", "activity", "agent_options"] + (["live_code"] if live_code else []) + (["slash"] if slash else []) + (["skills"] if team_skills else [])}, timeout=timeout + 10)
         server = routing(r.get("settings") or {})
+        self.stream_code = r.get("stream_code") is not False
         self.paused = {str(k).lower() for k in ((r.get("settings") or {}).get("paused_agents") or {})}   # taken off work in TropaAI
         if changed:
             log(f"pushed settings to TropaAI: {local}")
@@ -1307,17 +1316,43 @@ class Watcher:
         for a in list(self.panes):
             if a not in agents:
                 self.panes.pop(a); self.held.pop(a, None)
+        self.scan_code(agents, now)
+        for a, p in self.panes.items():
+            p["code"] = self.code.get(a)
+        sig = lambda p: (p["text"], p["state"], (p.get("code") or {}).get("at"))
         out = {a: {**p, "changed_at": int(p["changed_at"] * 1000)} for a, p in self.panes.items()
-               if self.sent_panes.get(a) != (p["text"], p["state"])}
+               if self.sent_panes.get(a) != sig(p)}
         if out or now - self.last_pane_post > 10:
             try:
                 http(self.cfg, "/watch/panes", {"room": self.cfg["room"],
                                                 "panes": out or {a: {**p, "changed_at": int(p["changed_at"] * 1000)} for a, p in self.panes.items()}})
                 for a, p in self.panes.items():
-                    self.sent_panes[a] = (p["text"], p["state"])
+                    self.sent_panes[a] = sig(p)
                 self.last_pane_post = now
             except Exception as e:
                 log(f"could not send screens: {e}")
+
+    def scan_code(self, agents, now):
+        """Live code: every 3 s while an agent works (and 20 s after), the file each agent changed. Off: nothing is read."""
+        if not self.live or not self.stream_code:
+            self.code.clear()
+            if self.live:
+                self.live.seen.clear(); self.live.text.clear()
+            return
+        busy = any(p["state"] in ("working", "approval") for p in self.panes.values())
+        if busy:
+            self.code_busy = now
+        if now - self.last_code_scan < 3 or now - self.code_busy > 20:
+            return
+        self.last_code_scan = now
+        try:
+            self.live.forget(agents)
+            self.code.update(self.live.scan(agents, self.panes))
+            for a in list(self.code):
+                if a not in agents:
+                    self.code.pop(a)
+        except Exception as e:
+            log(f"live code: {e}")
 
     # -- model switch: live for Claude (/model), otherwise a restart that resumes the conversation --
     def restart(self, a, quiet=False):

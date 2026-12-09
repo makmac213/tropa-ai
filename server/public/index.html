@@ -220,6 +220,10 @@
       <label class="set-radio"><input type="checkbox" id="notifySound"><span>Play a sound with notifications<small>Turn notifications on with the bell at the bottom of the sidebar. TropaAI tells you about @mentions, approvals, questions, stopped agents and finished work. It does this only for rooms that you are not looking at.</small></span></label>
     </div>
     <div class="set-sec">
+      <span class="h">Agents</span>
+      <label class="set-radio"><input type="checkbox" id="streamCode"><span>Stream code changes<small>The Team view shows the file each agent changes, under its screen, while it works. It uses no tokens: TropaAI reads the files on this computer. Secret files (.env, keys, certificates) are never shown, and lines that look like secrets are hidden. A project can turn it on or off for itself in its team settings.</small></span></label>
+    </div>
+    <div class="set-sec">
       <span class="h">Setup</span>
       <div class="set-status"><span>Check what this computer has (Claude Code, agent CLIs, git, keys)</span><button type="button" class="linkbtn" id="openSetup">Open setup check</button></div>
     </div>
@@ -238,6 +242,17 @@
       </div>
       <div class="err" id="caErr"></div>
       <small class="mut" style="display:block;margin-top:4px">For Claude Code agents. To get a token, run <code>claude setup-token</code> in a terminal and sign in to the account. The token is valid for one year. When an account reaches its usage limit, click <b>Use</b> on a different account: TropaAI restarts the Claude agents and each agent continues its conversation. Tokens are saved on this computer in <code>~/.config/tropa/claude-accounts/</code>.</small>
+    </div>
+    <div class="set-sec keys-set">
+      <span class="h">Codex accounts</span>
+      <div id="codexAcc"></div>
+      <div class="ca-add">
+        <input id="cxName" placeholder="Name, e.g. work" autocomplete="off" spellcheck="false" maxlength="40" aria-label="Codex account name">
+        <button type="button" class="linkbtn" id="cxLoginBtn" title="Opens the Codex sign-in page in the browser on the computer that runs TropaAI">Sign in</button>
+        <button type="button" class="linkbtn" id="cxSaveBtn" title="Save the account that Codex uses now under this name">Save current</button>
+      </div>
+      <div class="err" id="cxErr"></div>
+      <small class="mut" style="display:block;margin-top:4px">For Codex agents. Type a name, then click <b>Sign in</b> to add another ChatGPT account: the Codex sign-in page opens in the browser on the computer that runs TropaAI. Click <b>Save current</b> to keep the account that Codex uses now. When an account reaches its usage limit, click <b>Use</b> on a different account: TropaAI restarts the Codex agents and each agent continues its conversation. A copy of each sign-in is saved on this computer in <code>~/.config/tropa/codex-accounts/</code>.</small>
     </div>
     <div class="about">TropaAI · built by Mark Allan Meriales with Claude (Anthropic)</div>
     <div class="btns"><button type="button" id="ttsTest">Test voice</button><button class="primary" value="close">Done</button></div>

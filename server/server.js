@@ -296,6 +296,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS deleted_projects (slug TEXT PRIMARY KEY, del
 // settings chosen in the chat that outlive restarts (the human's name: what the team calls you)
 db.exec(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 const appSetting = { get: db.prepare('SELECT value FROM app_settings WHERE key = ?'), set: db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value') };
+// Settings → Agents → Stream code changes: on unless turned off. A project can choose for itself (team setting stream_code).
+const streamCodeAll = () => appSetting.get.get('stream_code')?.value !== 'off';
+const streamCodeFor = (roomId) => { const v = wakeSettings(roomId).stream_code; return v === 'on' ? true : v === 'off' ? false : streamCodeAll(); };
 // Requests that wait for the human (a new teammate, a new room, a removal, a public link) outlive a restart:
 // the card in the room keeps working and its number stays the same. One table, one row per request.
 db.exec(`CREATE TABLE IF NOT EXISTS requests (kind TEXT NOT NULL, id INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL,
@@ -771,9 +774,16 @@ const wrap = (fn) => async (req, res) => {
 };
 api.get('/state', wrap(() => ({
   human: HUMAN_NAME, human_set: !!appSetting.get.get('human'),
+  stream_code: streamCodeAll(),
   rooms: q.listRooms.all(),
   agents: q.listAgents.all().map(agentView),
 })));
+api.post('/settings/stream-code', wrap((req) => {   // Settings → Agents → Stream code changes (every project that does not choose for itself)
+  const on = req.body?.on === true || req.body?.on === 'true';
+  appSetting.set.run('stream_code', on ? 'on' : 'off');
+  broadcast({ type: 'stream_code', on });
+  return { ok: true, on };
+}));
 api.get('/rooms', wrap(() => q.listRooms.all()));
 api.post('/rooms', wrap((req) => {
   const roomId = normalizeRoomId(req.body.project || req.body.room);
@@ -1055,6 +1065,10 @@ function cleanWake(patch) {
   if ('paused_agents' in patch) {
     const p = patch.paused_agents && typeof patch.paused_agents === 'object' ? patch.paused_agents : {};
     out.paused_agents = Object.fromEntries(Object.entries(p).slice(0, 100).map(([k, v]) => [cleanName(k), { since: Math.floor(Number(v?.since) || Date.now()), why: String(v?.why || '').slice(0, 120) }]).filter(([k]) => k));
+  }
+  if ('stream_code' in patch) {
+    if (!['', 'on', 'off'].includes(patch.stream_code)) throw new UserError('stream_code must be "", "on" or "off"');
+    out.stream_code = patch.stream_code;
   }
   if ('auto_heal' in patch) out.auto_heal = patch.auto_heal === true || patch.auto_heal === 'true';
   if ('auto_compact' in patch) out.auto_compact = patch.auto_compact === true || patch.auto_compact === 'true';
@@ -1632,9 +1646,20 @@ api.post('/watch/poll', wrap(async (req, res) => {
   // events name agents by their (new) name; until a rename reaches the machine its window still has the old one
   const back = new Map(Object.values(w.renames || {}).map((r) => [r.new.toLowerCase(), r.old]));
   const events = w.queue.splice(0).map((ev) => (ev.type !== 'rename_agent' && ev.agent && back.has(String(ev.agent).toLowerCase()) ? { ...ev, agent: back.get(String(ev.agent).toLowerCase()) } : ev));
-  return { events, settings: wakeSettings(roomId), human: HUMAN_NAME, contexts: teamContexts(roomId, w.agents),
+  return { events, settings: wakeSettings(roomId), stream_code: streamCodeFor(roomId), human: HUMAN_NAME, contexts: teamContexts(roomId, w.agents),
     files: qa.pendingSync.all(roomId).map(attView), uploads: qa.pendingUpload.all(roomId).map(attView) };
 }));
+// Live code (the watcher's live_code.py): the file an agent changed, the lines around the change, and the files it changed.
+// The watcher leaves out secret files and hides lines that look like secrets; this only bounds the sizes.
+function cleanCode(c) {
+  if (!c || typeof c !== 'object' || !c.file) return null;
+  const n = (v, hi = 1e9) => Math.min(Math.max(Math.floor(Number(v) || 0), 0), hi);
+  const lines = (Array.isArray(c.lines) ? c.lines : []).slice(0, 60).map((l) => String(l).slice(0, 300));
+  return { file: String(c.file).slice(0, 300), at: n(c.at, 1e15) || Date.now(), start: n(c.start) || 1, total: n(c.total), new: c.new === true,
+    lines, marks: (Array.isArray(c.marks) ? c.marks : []).map((m) => n(m, 60)).filter((m) => m < lines.length).slice(0, 60),
+    add: n(c.add), del: n(c.del),
+    files: (Array.isArray(c.files) ? c.files : []).slice(0, 8).filter((f) => f && f.path).map((f) => ({ path: String(f.path).slice(0, 300), add: n(f.add), del: n(f.del), new: f.new === true, at: n(f.at, 1e15) })) };
+}
 api.post('/watch/panes', wrap((req) => {
   const roomId = normalizeRoomId(req.body.room);
   const w = watcherRecord(roomId);
@@ -1650,7 +1675,8 @@ api.post('/watch/panes', wrap((req) => {
       prompt: String(p.prompt || '').slice(0, 300), changed_at: Number(p.changed_at) || Date.now(), at: Date.now(),
       // out of credits / usage limit / rate-limited, read off the agent's screen by the watcher
       limit: p.limit && ['credits', 'limit', 'rate'].includes(p.limit.kind)
-        ? { kind: p.limit.kind, text: String(p.limit.text || '').slice(0, 200), resets: String(p.limit.resets || '').slice(0, 60) } : null };
+        ? { kind: p.limit.kind, text: String(p.limit.text || '').slice(0, 200), resets: String(p.limit.resets || '').slice(0, 60) } : null,
+      code: 'code' in p ? cleanCode(p.code) : (w.panes[n]?.code || null) };
     let now = screenLimit(w, n);
     const paused = pausedOf(roomId, n), seen = w.resumedOn?.[n.toLowerCase()];
     if (seen !== undefined) { if (w.panes[n].text === seen) { w.panes[n].limit = null; now = null; } else delete w.resumedOn[n.toLowerCase()]; }
@@ -1803,6 +1829,7 @@ api.post('/host/poll', wrap(async (req, res) => {
       ? { role: String(m.role || '').slice(0, 200), model: String(m.model || '').slice(0, 80), prompt: String(m.prompt).slice(0, 6000) } : null; })(),
     keys: sanitizeKeys(req.body.keys, req.body.openrouter_info),
     claude_accounts: sanitizeClaudeAccounts(req.body.claude_accounts),
+    codex_accounts: sanitizeCodexAccounts(req.body.codex_accounts),
     usage: !!req.body.usage,
     ngrok: { installed: !!req.body.ngrok?.installed, authed: !!req.body.ngrok?.authed, version: String(req.body.ngrok?.version || '').slice(0, 40) },
     claude: { installed: !!req.body.claude?.installed, version: String(req.body.claude?.version || '').slice(0, 60), chat: !!req.body.claude?.chat,
@@ -1816,7 +1843,7 @@ api.post('/host/poll', wrap(async (req, res) => {
     stopShares = [...live].filter((id) => !shares.has(id) || !['starting', 'online', 'stopping'].includes(shares.get(id).status));
   }
   // tell the monitor when the host comes online or what it offers changes (e.g. an OpenRouter key was just added)
-  const sig = JSON.stringify([host.info.openrouter_info, host.info.keys, host.info.claude, host.info.claude_accounts, Object.values(host.info.models).map((m) => m.length), host.info.clis]);
+  const sig = JSON.stringify([host.info.openrouter_info, host.info.keys, host.info.claude, host.info.claude_accounts, host.info.codex_accounts, Object.values(host.info.models).map((m) => m.length), host.info.clis]);
   if (!wasOn || sig !== host.sig) { host.sig = sig; host.announced = true; broadcast({ type: 'host', host: { connected: true, ...host.info, can_start: canStartHost() } }); }
   const t = Math.min(Math.max(Number(req.body.timeout) || 0, 0), 25) * 1000;
   if (!host.queue.length && t) {
@@ -1980,14 +2007,14 @@ function sanitizeClaudeAccounts(c) {
   return { accounts: (Array.isArray(c.accounts) ? c.accounts : []).slice(0, 20).map((a) => ({ name: str(a?.name, 40), masked: str(a?.masked, 40), active: a?.active === true })).filter((a) => a.name),
     override: o };
 }
-/** Restart the Claude Code agents of every running team (not those on Ollama or OpenRouter), so they use the account
- * now in use. An agent paused as out of credits is resumed first. Returns { rooms, agents }. */
-function restartClaudeAgents(why) {
+/** Restart the agents of one CLI (claude, codex) in every running team (not those on Ollama or OpenRouter), so they
+ * use the account now in use. An agent paused as out of credits is resumed first. Returns { rooms, agents }. */
+function restartClaudeAgents(why, tool = 'claude') {
   let rooms = 0, agents = 0;
   for (const roomId of watchers.keys()) {
     const w = watcherFor(roomId);
     if (!w) continue;
-    const list = w.agents.filter((a) => (w.profiles?.[a]?.tool || '') === 'claude' && !/^(ollama|openrouter)\//.test(q.getAgent.get(a)?.model || ''));
+    const list = w.agents.filter((a) => (w.profiles?.[a]?.tool || '') === tool && !/^(ollama|openrouter)\//.test(q.getAgent.get(a)?.model || ''));
     if (!list.length) continue;
     for (const a of list) {
       if (pausedOf(roomId, a)?.why === CREDITS_WHY) setAgentPaused(roomId, a, false, '', `▶ \`${a}\` is resumed: ${why}.`);
@@ -2022,6 +2049,37 @@ api.post('/host/claude-accounts', wrap(async (req) => {
 }));
 api.post('/host/claude-account/:id', wrap((req) => hostAnswer(req, ['claude_account'], (b) => ({
   ok: !!b.ok, error: String(b.error || '').slice(0, 400), name: String(b.name || '').slice(0, 40), ...sanitizeClaudeAccounts(b) }))));
+// ---------- Codex accounts: ChatGPT sign-ins (or API keys) saved on the computer; one is in ~/.codex/auth.json ----------
+// The tokens never leave the computer: the host helper saves a copy of auth.json for each account and copies one back
+// to switch. A new account signs in with `codex login` in the browser of the computer that runs TropaAI.
+function sanitizeCodexAccounts(c) {
+  c = c && typeof c === 'object' ? c : {};
+  const str = (v, n) => String(v ?? '').slice(0, n);
+  const l = c.login && typeof c.login === 'object' && c.login.name ? c.login : null;
+  return { accounts: (Array.isArray(c.accounts) ? c.accounts : []).slice(0, 20).map((a) => ({ name: str(a?.name, 40), who: str(a?.who, 120), plan: str(a?.plan, 30), active: a?.active === true })).filter((a) => a.name),
+    file: c.file === true,
+    login: l ? { name: str(l.name, 40), ...(l.done ? { done: true } : {}), ...(l.error ? { error: str(l.error, 300) } : {}),
+      ...(typeof l.url === 'string' ? { url: /^https:\/\//.test(l.url) ? str(l.url, 2000) : '', started: Math.floor(Number(l.started) || 0) } : {}) } : {} };
+}
+// { action: 'save' | 'login' | 'use' | 'remove', name } · { action: 'cancel' }: stop a sign-in. A switch restarts the Codex agents.
+api.post('/host/codex-accounts', wrap(async (req) => {
+  needHost();
+  const b = req.body || {};
+  const action = ['save', 'login', 'use', 'remove', 'cancel'].includes(b.action) ? b.action : '';
+  if (!action) throw new UserError('unknown action');
+  const name = String(b.name || '').trim();
+  if (action !== 'cancel' && (!/^[A-Za-z0-9._-]{1,40}$/.test(name) || name.startsWith('.'))) throw new UserError('give the account a short name: letters, numbers, dots, dashes or underscores (up to 40), e.g. work');
+  const before = (host.info.codex_accounts?.accounts || []).find((a) => a.active)?.name || '';
+  const r = await askHost({ type: 'codex_account', action, name });
+  if (r.accounts) { host.info.codex_accounts = { accounts: r.accounts, file: r.file, login: r.login }; broadcast({ type: 'host', host: { connected: true, ...host.info, can_start: canStartHost() } }); }
+  if (!r.ok) return r;
+  const now = r.accounts.find((a) => a.active)?.name || '';
+  r.restarted = { rooms: 0, agents: 0 };
+  if (action === 'use' && now !== before && b.restart !== false) r.restarted = restartClaudeAgents(`${HUMAN_NAME} switched the Codex account to "${now}"`, 'codex');
+  return r;
+}));
+api.post('/host/codex-account/:id', wrap((req) => hostAnswer(req, ['codex_account'], (b) => ({
+  ok: !!b.ok, error: String(b.error || '').slice(0, 400), ...sanitizeCodexAccounts(b) }))));
 api.post('/host/secret/:id', wrap((req) => hostAnswer(req, ['openrouter_key', 'api_key'], (b) =>
   ({ ok: !!b.ok, error: String(b.error || '').slice(0, 300), models: Number(b.models) || 0, masked: String(b.masked || '').slice(0, 40),
     source: ['env', 'file', 'project'].includes(b.source) ? b.source : '', ready: !!b.ready }))));
