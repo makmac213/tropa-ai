@@ -1,0 +1,50 @@
+{
+  "_about": "Rules written twice: in the server (server/lib/rules.js) and in the kit (Python). server/test/parity.test.mjs and tests/test_parity.py both run these cases. When you change a rule, change both sides and add a case here.",
+  "defaults": {
+    "_about": "server WAKE_DEFAULTS and kit config.DEFAULTS",
+    "lead": "", "wake": "auto", "wake_rules": "smart", "max_wakes_per_agent_per_hour": 0,
+    "cooldown_seconds": 20, "debounce_seconds": 2, "history_limit": 20, "auto_approve": false,
+    "attention": { "doing_quiet": 15, "review_wait": 45, "approval_wait": 5, "blocked_wait": 60, "idle_ready": 20 }
+  },
+  "ack": {
+    "_about": "server isAck and room_watcher.is_ack: [text, is it only an acknowledgement]",
+    "cases": [
+      ["Thanks @bob!", true],
+      ["Noted 👍", true],
+      ["Got it, will do.", true],
+      ["standing by", true],
+      ["@ada nothing pending from me", true],
+      ["**All good** on my side", true],
+      ["✅", true],
+      ["çok", true],
+      ["ok, can you review #12?", false],
+      ["Thanks. Please fix the footer", false],
+      ["OK. Next step: deploy", false],
+      ["Done with task #4, thanks", false],
+      ["noted, but the build has an error", false],
+      ["Here is the plan for the login page", false],
+      ["@ada", false],
+      ["", false],
+      ["thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks thanks", false]
+    ]
+  },
+  "agent_options": {
+    "_about": "server cleanAgentOptions and agent_opts.clean: [tool, options in, options kept]",
+    "cases": [
+      ["claude", {"auto_approve": true, "resume": false, "effort": "high", "fallback": "sonnet", "chrome": true, "sandbox": "read-only", "x": 1},
+                 {"auto_approve": true, "resume": false, "effort": "high", "fallback": "sonnet", "chrome": true}],
+      ["codex", {"auto_approve": false, "effort": "high", "sandbox": "read-only", "chrome": true}, {"auto_approve": false, "sandbox": "read-only"}],
+      ["opencode", {"auto_approve": true, "resume": false, "effort": "max", "sandbox": "read-only"}, {"auto_approve": true, "resume": false}],
+      ["gemini", {"resume": true, "chrome": true}, {}],
+      ["claude", {"auto_approve": "yes", "resume": 0, "effort": "turbo", "fallback": "x; rm -rf /", "chrome": "true"}, {}],
+      ["claude", {"auto_approve": 1, "fallback": 123}, {}],
+      ["claude", {"fallback": "sonnet\n"}, {}],
+      ["claude", {"fallback": "ollama/qwen3"}, {}],
+      ["claude", {"fallback": "openrouter/x"}, {}],
+      ["claude", {"fallback": "claude-sonnet-5-5@2026"}, {"fallback": "claude-sonnet-5-5@2026"}],
+      ["codex", {"sandbox": "danger-full-access"}, {}],
+      ["claude", null, {}],
+      ["claude", [1, 2], {}]
+    ]
+  }
+}

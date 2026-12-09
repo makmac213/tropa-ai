@@ -18,12 +18,18 @@ const { WebSocketServer } = require('ws');
 const PORT = Number(process.env.PORT || 8888);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const TZ = process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+const { WAKE_DEFAULTS, isAck, AGENT_TOOLS, cleanAgentOptions } = require('./lib/rules');
 const PKG_VERSION = (() => { try { return require('./package.json').version; } catch { return ''; } })();
 // a fingerprint of the code this server runs (itself and the chat page): `tropa start` compares it with the code on
 // disk and restarts a server that is older (e.g. a Docker image built before a git pull)
+// the same files, in the same order, as code_build in the tropa script: server.js, lib/*.js, public/index.html, public/*.css, public/*.js
+function buildFiles() {
+  const ls = (dir, ext) => { try { return fs.readdirSync(path.join(__dirname, dir)).filter((f) => f.endsWith(ext)).sort().map((f) => `${dir}/${f}`); } catch { return []; } };
+  return ['server.js', ...ls('lib', '.js'), 'public/index.html', ...ls('public', '.css'), ...ls('public', '.js')];
+}
 const BUILD = (() => { try {
   const h = require('node:crypto').createHash('sha256');
-  for (const f of ['server.js', 'public/index.html']) h.update(fs.readFileSync(path.join(__dirname, f)));
+  for (const f of buildFiles()) h.update(fs.readFileSync(path.join(__dirname, f)));
   return h.digest('hex').slice(0, 12);
 } catch { return ''; } })();
 let HUMAN_NAME = process.env.HUMAN_NAME || 'human';   // replaced by the name you chose in the chat (app_settings), once there is one
@@ -1560,30 +1566,6 @@ db.exec(`CREATE TABLE IF NOT EXISTS room_wake (
   room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
   settings TEXT NOT NULL DEFAULT '{}',
   updated_at INTEGER NOT NULL DEFAULT 0)`);
-const WAKE_DEFAULTS = { lead: '', wake: 'auto', wake_rules: 'smart', max_wakes_per_agent_per_hour: 0,
-  cooldown_seconds: 20, debounce_seconds: 2, history_limit: 20, auto_approve: false,
-  // new teammates asked for by the lead (request_agent): 'ask' the human, add them 'auto'matically, or 'off'.
-  // In 'auto', at most auto_agents_per_hour are added on their own; past that, the request waits for the human.
-  team_growth: 'ask', auto_agents_per_hour: 2,
-  // new rooms asked for by the lead (request_room): 'ask' the human, create them 'auto'matically, or 'off'
-  room_growth: 'ask',
-  // automatic compaction (every CLI): a session past compact_at_k thousand tokens is compacted after a finished card,
-  // or after compact_idle_min idle minutes (its prompt cache has expired by then). The lead is only asked.
-  auto_compact: true, compact_at_k: 150, compact_idle_min: 10,
-  // the lead removing teammates (remove_agents): done at once ('auto'), only with the human's OK ('ask'), or not allowed ('off')
-  team_shrink: 'auto',
-  // auto-heal: keep the room moving on its own. Wakes for an agent at its usage limit wait until it's back, a teammate
-  // stands in for a lead at its limit, a quiet card in Doing gets a nudge, then a restart, then the lead; a room gone
-  // quiet with unfinished cards gets the lead going again. The watcher tries an agent again once its limit resets and
-  // interrupts a step that hangs. (The host helper restarts agents whose CLI stopped, auto-heal or not.)
-  auto_heal: true,
-  // passing the lead "for today": who gets it back, and when (0 = for good)
-  lead_back: '', lead_until: 0,
-  // agents taken off work for now (out of credits, or by hand): { name: { since, why } }. Nothing is typed into them
-  // until they're resumed; messages for them wait and are handed over then.
-  paused_agents: {},
-  // "needs attention" limits in minutes (0 = don't flag): quiet in Doing, waiting in Review, on an approval prompt, Blocked, idle with ready work
-  attention: { doing_quiet: 15, review_wait: 45, approval_wait: 5, blocked_wait: 60, idle_ready: 20 } };
 const EVERYONE = new Set(['all', 'here', 'team', 'everyone']);
 const WATCHER = 'watcher';
 const WATCH_TTL = 45000;
@@ -1814,15 +1796,6 @@ function wakeEntry(roomId, agent) {
   if (!st) { st = { pending: [], timer: null, last: 0, history: [], capped: false }; wakeState.set(k, st); }
   return st;
 }
-// "Thanks", "noted, standing by", "nothing needed from you": an agent's acknowledgement asks nothing of anyone.
-// Waking the agent it mentions only gets an acknowledgement back, and the two keep each other busy.
-// Kept narrow: short, no question, an acknowledgement phrase, and no request in it.
-const ACK_RE = /\b(ok(ay)?|ack(nowledged)?|noted|thanks|thank you|thx|got it|will do|sounds good|understood|roger|copy that|standing by|on standby|stand(ing)? down|idle|no action (needed|required)|nothing (needed|to do|more|else|pending)|all (good|set|clear)|no (further )?(changes|updates|action))\b|👍|✅|🙏/i;
-const ASK_RE = /\?|\b(please|can you|could you|would you|need you|needs? (your|you)|assign|review|test|fix|implement|start|do this|next step|todo|task #?\d|blocked|error|fail)/i;
-function isAck(text) {
-  const t = String(text || '').replace(/@[\w.-]+/g, '').replace(/[*_`>#-]/g, ' ').replace(/\s+/g, ' ').trim();
-  return t.length > 0 && t.length <= 160 && ACK_RE.test(t) && !ASK_RE.test(t);
-}
 function scheduleWake(roomId, agent, msg) {
   const st = wakeEntry(roomId, agent);
   if (msg) st.pending.push(msg);
@@ -1975,21 +1948,6 @@ api.post('/rooms/:id/agents/:name/model', wrap((req) => {
 }));
 // An agent's own settings (the agent dialog): which ones its CLI has, and the values allowed. The kit's agent_opts.py
 // checks them again on the machine and turns them into CLI flags; they apply when the watcher restarts the agent.
-const AGENT_TOOLS = ['claude', 'codex', 'opencode', 'gemini', 'qwen'];
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-function cleanAgentOptions(o, tool) {
-  o = o && typeof o === 'object' ? o : {};
-  const out = {};
-  if (typeof o.auto_approve === 'boolean') out.auto_approve = o.auto_approve;
-  if (o.resume === false) out.resume = false;
-  if (tool === 'claude') {
-    if (EFFORTS.includes(o.effort)) out.effort = o.effort;
-    if (typeof o.fallback === 'string' && /^[A-Za-z0-9._:/@-]{1,100}$/.test(o.fallback) && !/^(ollama|openrouter)\//.test(o.fallback)) out.fallback = o.fallback;
-    if (o.chrome === true) out.chrome = true;
-  }
-  if (tool === 'codex' && o.sandbox === 'read-only') out.sandbox = 'read-only';
-  return out;
-}
 api.post('/rooms/:id/agents/:name/options', wrap((req) => {
   const roomId = roomOf(req);
   const w = watcherFor(roomId);

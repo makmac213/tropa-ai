@@ -6,6 +6,7 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY server.js AGENT_GUIDE.md ./
+COPY lib ./lib
 COPY public ./public
 # Files copied from the host may be owner-only (e.g. 600); make them readable by the non-root user.
 RUN chmod -R a+rX /app && mkdir -p /data && chown node:node /data

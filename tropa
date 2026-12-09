@@ -63,6 +63,9 @@ PY
 }
 server_build() { curl -fsS --max-time 3 "http://localhost:$1/health" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("build",""))' 2>/dev/null; }
 host_build() { code_build host/tropa_host.py host/teams.py; }
+server_files() {   # the files in the server's BUILD, in its order: server.js, lib/*.js, public/index.html, public/*.css, public/*.js
+    (cd "$TROPA_HOME" && LC_ALL=C; for f in server/server.js server/lib/*.js server/public/index.html server/public/*.css server/public/*.js; do [ -f "$f" ] && printf '%s\n' "$f"; done)
+}
 is_tropa_server() { curl -fsS --max-time 3 "http://localhost:$1/health" 2>/dev/null | grep -q '"wake-routing"'; }
 old_server_note() {
     echo "⚠️  Port $1 is served by an older AI-IRC (not tropa's): no Team view, wake routing or project delete."
@@ -302,7 +305,7 @@ cmd_host() {
 server_up() {
     local port="$1" human="$2" tts="$3" mode="$4" name i
     valid_port "$port" || die "invalid port '$port'"
-    if health "$port" && is_tropa_server "$port" && [ "$(server_build "$port")" != "$(code_build server/server.js server/public/index.html)" ]; then
+    if health "$port" && is_tropa_server "$port" && [ "$(server_build "$port")" != "$(code_build $(server_files))" ]; then
         # e.g. a Docker image built before `git pull` / self-update: it would keep serving the old code
         info "↻ TropaAI on port $port runs an older version than this tropa; restarting it on the new one..."
         server_down "$port" >/dev/null

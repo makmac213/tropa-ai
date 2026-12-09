@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-MODEL_RE = re.compile(r"^[A-Za-z0-9._:/@-]{1,100}$")
+MODEL_RE = re.compile(r"[A-Za-z0-9._:/@-]{1,100}")   # fullmatch: "$" would also match before a last newline
 TRUE = (True, "true", 1, "1")
 
 
@@ -29,15 +29,15 @@ def clean(opts, tool):
     """Only the options this CLI has, with valid values. Anything else is dropped."""
     opts = opts if isinstance(opts, dict) else {}
     out = {}
-    if opts.get("auto_approve") in (True, False):
+    if isinstance(opts.get("auto_approve"), bool):   # not 1 or 0 (1 == True in Python)
         out["auto_approve"] = opts["auto_approve"]
     if opts.get("resume") is False:
         out["resume"] = False
     if tool == "claude":
         if opts.get("effort") in EFFORTS:
             out["effort"] = opts["effort"]
-        fb = str(opts.get("fallback") or "")
-        if fb and MODEL_RE.match(fb) and not fb.startswith(("ollama/", "openrouter/")):
+        fb = opts.get("fallback")
+        if isinstance(fb, str) and MODEL_RE.fullmatch(fb) and not fb.startswith(("ollama/", "openrouter/")):
             out["fallback"] = fb
         if opts.get("chrome") is True:
             out["chrome"] = True

@@ -402,13 +402,13 @@ def wake_text(cfg, name, reason):
             f"Do not @mention an agent only to say that you are idle, because a mention wakes it.")
 
 
-# the server's isAck (keep in step): an acknowledgement asks nothing of anyone, so it isn't an assignment
-ACK_RE = re.compile(r"\b(ok(ay)?|ack(nowledged)?|noted|thanks|thank you|thx|got it|will do|sounds good|understood|roger|copy that|standing by|on standby|stand(ing)? down|idle|no action (needed|required)|nothing (needed|to do|more|else|pending)|all (good|set|clear)|no (further )?(changes|updates|action))\b|👍|✅|🙏", re.I)
-ASK_RE = re.compile(r"\?|\b(please|can you|could you|would you|need you|needs? (your|you)|assign|review|test|fix|implement|start|do this|next step|todo|task #?\d|blocked|error|fail)", re.I)
+# the server's isAck (keep in step; tests/parity.json checks both; re.A: \w and \b are ASCII, as in JavaScript): an acknowledgement asks nothing of anyone, so it isn't an assignment
+ACK_RE = re.compile(r"\b(ok(ay)?|ack(nowledged)?|noted|thanks|thank you|thx|got it|will do|sounds good|understood|roger|copy that|standing by|on standby|stand(ing)? down|idle|no action (needed|required)|nothing (needed|to do|more|else|pending)|all (good|set|clear)|no (further )?(changes|updates|action))\b|👍|✅|🙏", re.I | re.A)
+ASK_RE = re.compile(r"\?|\b(please|can you|could you|would you|need you|needs? (your|you)|assign|review|test|fix|implement|start|do this|next step|todo|task #?\d|blocked|error|fail)", re.I | re.A)
 
 
 def is_ack(text):
-    t = re.sub(r"\s+", " ", re.sub(r"[*_`>#-]", " ", re.sub(r"@[\w.-]+", "", str(text or "")))).strip()
+    t = re.sub(r"\s+", " ", re.sub(r"[*_`>#-]", " ", re.sub(r"@[\w.-]+", "", str(text or ""), flags=re.A))).strip()
     return 0 < len(t) <= 160 and bool(ACK_RE.search(t)) and not ASK_RE.search(t)
 
 
