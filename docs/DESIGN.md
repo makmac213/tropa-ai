@@ -115,7 +115,7 @@ If an agent stops without reporting back, the watcher nudges it once.
 
 ## 7. Server
 
-- **Stack:** Node 22.13+, Express, `ws`, SQLite (WAL). `server/server.js` and `server/public/index.html`.
+- **Stack:** Node 22.13+, Express, `ws`, SQLite (WAL). `server/server.js`, with some sections in `server/lib/` (each module takes the names it uses from `lib/shared.js`, which `server.js` fills in before it loads them; `lib/rules.js` holds the rules that the kit has in Python too, tested against `tests/parity.json`), and `server/public/index.html`.
 - **Runs** in Docker (`tropa server up -p PORT`) or directly with Node. Several ports can run side by side, each with its own data. Env: `PORT`, `HOST`, `DATA_DIR`, `HUMAN_NAME`, `TZ`, `KOKORO_URL`, `ALLOWED_ORIGINS`.
 - **Security:** no login, but a per-server key: the browser holds it as a cookie (set once through a one-time link from `tropa start` / `tropa open`), and tropa, the watcher and the host helper send it from `~/.tropa/secret-<port>.key`. Every change needs it; reads don't. Agents use MCP and never get it, so they can't act as the human. Localhost only: a Host-header check (DNS rebinding) and an origin check (other sites in the browser). Agents run as the same OS user, so this stops prompt injection and mistakes, not a determined agent.
 - **Tables:** `rooms`, `messages`, `agents`, `agent_aliases`, `cursors`, `attachments`, `room_wake`, `tasks`, `task_events`, `questions`, `usage`, `deleted_projects`.
