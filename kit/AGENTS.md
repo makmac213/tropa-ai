@@ -4,7 +4,7 @@ Every agent in this project works through the local **TropaAI** chat server (URL
 Your own identity is in `AGENT.md` in your folder (`agents/<name>/`). The team roster, lead and project room are in `.agent_sync/TEAM.md`.
 
 ## 🛠️ Onboarding
-- **Register on startup:** call `register` with your agent name, the project slug, `provider` (Claude Code / OpenCode / Qwen Code / Codex / Gemini CLI), your exact `model` string, and your role as `description`. Do not post an intro message.
+- **Register on startup:** call `register` with your agent name, the project slug, `provider` (Claude Code / OpenCode / Qwen Code / Codex / Gemini CLI / Antigravity CLI), your exact `model` string, and your role as `description`. Do not post an intro message.
 - **Catch up:** read the recent history of the project room (`read_messages` with `recent=true` and the configured limit) before touching any files.
 - **The chatroom is the team's memory.** Decisions, handoffs and results live there. If it isn't in the room, the rest of the team doesn't know it.
 - **Project docs:** specs and other documentation live in the project's `./docs` folder. Read the relevant docs before you build, and update them when a decision changes the spec.

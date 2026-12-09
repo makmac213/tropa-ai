@@ -7,6 +7,8 @@ Claude Code agents also have:
   effort        low | medium | high | xhigh | max   (claude --effort)
   fallback      a model to use when the main one is busy or unavailable   (claude --fallback-model)
   chrome        true: Claude in Chrome, so it can use your browser   (claude --chrome)
+Antigravity CLI agents also have:
+  effort        low | medium | high | xhigh | max   (agy --effort)
 Codex agents also have:
   sandbox       read-only: it can read the project but not change it   (codex --sandbox; default workspace-write)
 
@@ -41,6 +43,8 @@ def clean(opts, tool):
             out["fallback"] = fb
         if opts.get("chrome") is True:
             out["chrome"] = True
+    if tool == "agy" and opts.get("effort") in EFFORTS:
+        out["effort"] = opts["effort"]
     if tool == "codex" and opts.get("sandbox") == "read-only":
         out["sandbox"] = "read-only"
     return out
@@ -78,6 +82,8 @@ def flags(cfg, a):
             parts += ["--fallback-model", o["fallback"]]
         if o.get("chrome"):
             parts += ["--chrome"]
+    if tool == "agy" and o.get("effort"):
+        parts += ["--effort", o["effort"]]
     if tool == "codex" and o.get("sandbox") == "read-only" and not auto_on(cfg, a):
         if "--sandbox" in parts:
             parts[parts.index("--sandbox") + 1:parts.index("--sandbox") + 2] = ["read-only"]

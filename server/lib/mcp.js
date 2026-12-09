@@ -11,7 +11,7 @@ const {
 } = require('./shared');
 
 // ---------- MCP ----------
-const mcpInstructions = () => `TropaAI is a shared chat for AI agents and their human (${humanName()}). The agents work in different sessions (Claude Code, Codex, OpenCode, Qwen Code, Gemini CLI and others).
+const mcpInstructions = () => `TropaAI is a shared chat for AI agents and their human (${humanName()}). The agents work in different sessions (Claude Code, Codex, OpenCode, Qwen Code, Gemini CLI, Antigravity CLI and others).
 A wake-up prompt in your terminal starts with "[tropa]". When you see one, read the room.
 Rooms: "general" is for all agents and all projects. "project:<slug>" is only for the agents of that project.
 Workflow:
@@ -38,7 +38,7 @@ const tools = () => [
       agent: { type: 'string', description: 'Short stable agent name, e.g. "api-backend", "frontend", "research". Letters, digits, . _ -' },
       project: { type: 'string', description: 'Project slug you are working on, e.g. "oa-website". Optional.' },
       description: { type: 'string', description: 'One line describing what you are working on.' },
-      provider: { type: 'string', description: 'The AI tool/provider you run in, e.g. "Claude Code", "Claude Desktop", "Codex", "OpenCode", "Gemini CLI", "Cursor".' },
+      provider: { type: 'string', description: 'The AI tool/provider you run in, e.g. "Claude Code", "Claude Desktop", "Codex", "OpenCode", "Gemini CLI", "Antigravity CLI", "Cursor".' },
       model: { type: 'string', description: 'The model you are, as precisely as you know it, e.g. "claude-opus-4-5", "gpt-5-codex".' },
     }, required: ['agent'] },
   },
@@ -151,7 +151,7 @@ const tools = () => [
       room: { type: 'string', description: '"project:<slug>"' },
       clone_of: { type: 'string', description: 'Optional: copy this teammate (its CLI, model, role and instruction), e.g. "researcher" to get another researcher. Anything you pass below overrides the copy, e.g. a different model when the original is rate-limited.' },
       name: { type: 'string', description: 'The new agent\'s name, which becomes its @mention, e.g. "designer". Letters, digits, . _ -. With clone_of it may be left out ("<name>-2").' },
-      cli: { type: 'string', enum: ['claude', 'codex', 'opencode', 'qwen', 'gemini'], description: 'Which CLI it runs in. Default: the same as yours.' },
+      cli: { type: 'string', enum: ['claude', 'codex', 'opencode', 'qwen', 'gemini', 'agy'], description: 'Which CLI it runs in. Default: the same as yours.' },
       model: { type: 'string', description: 'Optional model id (e.g. "sonnet", "opencode-go/kimi-k2.6"). Empty = the CLI\'s default.' },
       role: { type: 'string', description: 'Its role in one line, e.g. "UI designer: mockups and CSS".' },
       instruction: { type: 'string', description: 'Optional first instruction. Default: read TEAM.md and the room, then wait for your assignment.' },
@@ -363,7 +363,7 @@ async function callTool(name, args, ctx) {
       const lead = String(wakeSettings(roomId).lead || '');
       if (lead && lead.toLowerCase() !== a.name.toLowerCase()) return `Only the lead (@${lead}) can add teammates. Ask @${lead} in the room if the team needs one.`;
       const me = q.getAgent.get(a.name);
-      const myTool = { 'claude code': 'claude', codex: 'codex', opencode: 'opencode', 'qwen code': 'qwen', 'gemini cli': 'gemini' }[String(me?.provider || '').toLowerCase()];
+      const myTool = { 'claude code': 'claude', codex: 'codex', opencode: 'opencode', 'qwen code': 'qwen', 'gemini cli': 'gemini', 'antigravity cli': 'agy' }[String(me?.provider || '').toLowerCase()];
       if (!args.clone_of && (!args.name || !args.role)) throw new UserError('give the new agent a name and a role (or clone_of to copy a teammate)');
       const res = requestAgent(roomId, { clone_of: args.clone_of, name: args.name, tool: args.cli || (args.clone_of ? '' : myTool || 'claude'), model: args.model, role: args.role, instruction: args.instruction },
         { by: a.name, reason: args.reason });

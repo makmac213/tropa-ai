@@ -21,9 +21,10 @@ DEFAULTS = {
     # "needs attention" limits in minutes (0 = off): quiet in Doing, waiting in Review, on approval, Blocked, idle with ready work
     "attention": {"doing_quiet": 15, "review_wait": 45, "approval_wait": 5, "blocked_wait": 60, "idle_ready": 20},
     "auto_approve_flags": {"claude": "--dangerously-skip-permissions", "codex": "--dangerously-bypass-approvals-and-sandbox", "qwen": "--yolo", "opencode": "",
-                           "gemini": "--approval-mode yolo"},
+                           "gemini": "--approval-mode yolo", "agy": "--dangerously-skip-permissions"},
     "tool_flags": {"claude": "--permission-mode auto", "opencode": "", "qwen": "--approval-mode auto-edit",
-                   "codex": "--sandbox workspace-write --ask-for-approval on-request", "gemini": "--approval-mode auto_edit"},
+                   "codex": "--sandbox workspace-write --ask-for-approval on-request", "gemini": "--approval-mode auto_edit",
+                   "agy": "--mode accept-edits"},
     "approval_patterns": [],
     # CLI pop-ups the watcher clears by itself: {label, tool (omit = any CLI), pattern (regex on the bottom of the screen), keys}
     "trust_agent_folders": True,   # pre-answer each CLI's "trust this folder?" for the agent folders (setup_agent.trust_folders)
@@ -32,6 +33,7 @@ DEFAULTS = {
     "approval_keys": {"claude": {"yes": ["1"], "always": ["2"], "no": ["Escape"]},
                       "qwen": {"yes": ["1"], "always": ["2"], "no": ["Escape"]},
                       "gemini": {"yes": ["1"], "always": ["2"], "no": ["Escape"]},
+                      "agy": {"yes": ["y"], "always": ["Down", "Enter"], "no": ["n"]},
                       "opencode": {"yes": ["Enter"], "always": ["Right", "Enter"], "no": ["Escape"]},
                       "codex": {"yes": ["Enter"], "always": ["Down", "Enter"], "no": ["Escape"]}},
 }

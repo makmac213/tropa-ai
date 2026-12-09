@@ -1,5 +1,5 @@
 #!/bin/bash
-# TropaAI team control panel: create agents (Claude Code / OpenCode / Qwen Code / Codex / Gemini CLI),
+# TropaAI team control panel: create agents (Claude Code / OpenCode / Qwen Code / Codex / Gemini CLI / Antigravity CLI),
 # pick their model and lead, start them in tmux, and run the room watcher.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export PYTHONDONTWRITEBYTECODE=1
@@ -37,10 +37,10 @@ fi
 # --- pickers (bash 3.2 compatible) -------------------------------------------
 pick_tool() {
     echo "Agent type:"
-    echo "  1) Claude Code   2) OpenCode   3) Qwen Code   4) Codex   5) Gemini CLI"
+    echo "  1) Claude Code   2) OpenCode   3) Qwen Code   4) Codex   5) Gemini CLI   6) Antigravity CLI"
     read -p "Choose [1]: " T
     case "${T:-1}" in
-        1) TOOL=claude ;; 2) TOOL=opencode ;; 3) TOOL=qwen ;; 4) TOOL=codex ;; 5) TOOL=gemini ;;
+        1) TOOL=claude ;; 2) TOOL=opencode ;; 3) TOOL=qwen ;; 4) TOOL=codex ;; 5) TOOL=gemini ;; 6) TOOL=agy ;;
         *) echo "❌ Invalid choice"; return 1 ;;
     esac
     command -v "$TOOL" >/dev/null || echo "⚠️  '$TOOL' not found on PATH — install it before the agent can start."
@@ -198,6 +198,7 @@ settings_menu() {
         echo "  qwen flags   : $(cfg tool_flags.qwen)"
         echo "  codex flags  : $(cfg tool_flags.codex)"
         echo "  gemini flags : $(cfg tool_flags.gemini)"
+        echo "  agy flags    : $(cfg tool_flags.agy)"
         echo "  git workflow : $(cfg git_workflow)   (worktrees = branch per task, worktree per developer, lead reviews + merges)"
         case "$(cfg claude_feedback_survey)" in True|true|1) echo "  claude survey: shown" ;; *) echo "  claude survey: hidden (CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1)" ;; esac
         echo "  pop-ups      : $(python3 -c 'import json,sys; print(len(json.loads(sys.argv[1] or "[]")))' "$(cfg dismiss_prompts)") cleared by the watcher (dismiss_prompts in settings.json)"
@@ -213,8 +214,8 @@ settings_menu() {
             3) read -p "Messages to read: " V; [[ "$V" =~ ^[0-9]+$ ]] && setc history_limit "$V" ;;
             4) read -p "Max wakes per agent per hour (0 = no limit): " V; [[ "$V" =~ ^[0-9]+$ ]] && setc max_wakes_per_agent_per_hour "$V" ;;
             5) read -p "smart or all: " V; case "$V" in smart|all) setc wake_rules "\"$V\"";; esac ;;
-            6) read -p "Tool (claude/opencode/qwen/codex/gemini): " T
-               case "$T" in claude|opencode|qwen|codex|gemini)
+            6) read -p "Tool (claude/opencode/qwen/codex/gemini/agy): " T
+               case "$T" in claude|opencode|qwen|codex|gemini|agy)
                    read -p "Flags for $T [$(cfg tool_flags.$T)]: " V
                    python3 - "$HERE/settings.json" "$T" "$V" <<'PY'
 import json, sys

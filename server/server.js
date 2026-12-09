@@ -369,6 +369,7 @@ function providerFromClient(clientName) {
   if (n.includes('claude')) return 'Claude';
   if (n.includes('codex')) return 'Codex';
   if (n.includes('opencode')) return 'OpenCode';
+  if (n.includes('antigravity') || n === 'agy') return 'Antigravity CLI';
   if (n.includes('gemini')) return 'Gemini CLI';
   if (n.includes('cursor')) return 'Cursor';
   if (n.includes('windsurf') || n.includes('codeium')) return 'Windsurf';
@@ -1731,7 +1732,9 @@ setInterval(() => {
   }
   if (Date.now() - SERVER_UP > 40e3) startHost('it was offline');
 }, 20e3).unref();
-const CLI_TOOLS = ['claude', 'opencode', 'qwen', 'codex', 'gemini'];
+const CLI_TOOLS = ['claude', 'opencode', 'qwen', 'codex', 'gemini', 'agy'];
+// the CLIs that only run the models of a Google account (no Ollama, no OpenRouter)
+const GOOGLE_ONLY = { gemini: 'Gemini CLI', agy: 'Antigravity CLI' };
 const KEY_PROVIDERS = { openrouter: 'OpenRouter', gemini: 'Gemini' };
 const RESERVED = new Set(['controlcenter', 'watcher', 'tropa', 'all', 'here', 'team', 'everyone', 'system']);
 /** What the host reports about API keys: masked values and where they come from, never a key. */
@@ -1792,7 +1795,7 @@ api.post('/host/poll', wrap(async (req, res) => {
       .map((t) => {
         const members = t.members.slice(0, 12).filter((m) => cleanName(m?.name) === String(m?.name || '') && m.name)
           .map((m) => ({ name: String(m.name), role: String(m.role || '').slice(0, 200), model: String(m.model || '').slice(0, 80),
-            tool: ['claude', 'codex', 'opencode', 'qwen', 'gemini'].includes(m.tool) ? m.tool : 'claude', prompt: String(m.prompt || '').slice(0, 6000) }));
+            tool: CLI_TOOLS.includes(m.tool) ? m.tool : 'claude', prompt: String(m.prompt || '').slice(0, 6000) }));
         return { id: String(t.id), name: String(t.name || t.id).slice(0, 60), summary: String(t.summary || '').slice(0, 300),
           lead: members.some((m) => m.name === t.lead) ? String(t.lead) : (members[0]?.name || ''), how: String(t.how || '').slice(0, 6000), git: t.git !== false, members };
       }).filter((t) => t.members.length),
@@ -2080,7 +2083,7 @@ function createProject(b) {
     if (seen.has(low)) throw new UserError(`duplicate agent name "${a.name}"`);
     seen.add(low);
     if (!CLI_TOOLS.includes(a.tool)) throw new UserError(`${a.name}: CLI must be ${CLI_TOOLS.join(', ')}`);
-    if (a.tool === 'gemini' && /^(ollama|openrouter)\//.test(a.model)) throw new UserError(`${a.name}: Gemini CLI only runs Google's Gemini models`);
+    if (GOOGLE_ONLY[a.tool] && /^(ollama|openrouter)\//.test(a.model)) throw new UserError(`${a.name}: ${GOOGLE_ONLY[a.tool]} only runs the models of your Google account`);
     if (a.model && !/^[A-Za-z0-9._:/@-]{1,80}$/.test(a.model)) throw new UserError(`${a.name}: invalid model id`);
   }
   // no lead picked: an existing team keeps its lead; a new one is led by its first agent
@@ -2803,7 +2806,7 @@ function agentSpec(slug, b) {
   if (taken && !removedAgent(a.name)) throw new UserError((taken.project || '').toLowerCase() === slug ? `@${a.name} is already on this team` : `the name @${a.name} is already used in project ${taken.project || 'general'}; agent names are unique across TropaAI`);
   if ((watcherFor(roomId)?.agents || []).some((n) => n.toLowerCase() === low)) throw new UserError(`@${a.name} is already on this team`);
   if (!(src && !a.tool) && !CLI_TOOLS.includes(a.tool)) throw new UserError(`CLI must be ${CLI_TOOLS.join(', ')}`);
-  if (a.tool === 'gemini' && /^(ollama|openrouter)\//.test(a.model)) throw new UserError('Gemini CLI only runs Google\'s Gemini models');
+  if (GOOGLE_ONLY[a.tool] && /^(ollama|openrouter)\//.test(a.model)) throw new UserError(`${GOOGLE_ONLY[a.tool]} only runs the models of your Google account`);
   if (a.model && !/^[A-Za-z0-9._:/@-]{1,80}$/.test(a.model)) throw new UserError('invalid model id');
   if (a.where === 'cloud' && (a.tool || 'claude') !== 'claude') throw new UserError("only Claude agents can work in Claude's cloud");
   if (a.where === 'cloud' && /^(ollama|openrouter)\//.test(a.model)) throw new UserError("an agent in Claude's cloud runs Claude's own models");
@@ -3181,7 +3184,7 @@ function removalCommand(m) {
 }
 
 // chat: @tropa approve agent 3 · @tropa deny agent 3 · @tropa add agent NAME [cli] [model] [: role]
-const AGENT_CMD = /@tropa\s+(?:(approve|deny)\s+agent\s+#?(\d{1,6})|add\s+agent\s+@?([A-Za-z0-9._-]{1,40})(?:\s+(claude|codex|opencode|qwen|gemini)\b)?(?:\s+(?![:—-])([A-Za-z0-9._:/@-]{1,81}))?\s*(?:[:—-]\s*)?([^\n]*))/i;
+const AGENT_CMD = /@tropa\s+(?:(approve|deny)\s+agent\s+#?(\d{1,6})|add\s+agent\s+@?([A-Za-z0-9._-]{1,40})(?:\s+(claude|codex|opencode|qwen|gemini|agy)\b)?(?:\s+(?![:—-])([A-Za-z0-9._:/@-]{1,81}))?\s*(?:[:—-]\s*)?([^\n]*))/i;
 const CLONE_CMD = /@tropa\s+clone\s+@?([A-Za-z0-9._-]{1,40})(?:\s+as\s+@?([A-Za-z0-9._-]{1,40}))?(?:\s+(?:on\s+)?([A-Za-z0-9._:/@-]{1,80}))?/i;
 const ROOM_CMD = /@tropa\s+(approve|deny)\s+room\s+#?(\d{1,6})/i;
 function agentCommand(m) {

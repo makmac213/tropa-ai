@@ -24,7 +24,7 @@ from tropa_api import tropa_key  # noqa: E402,F401
 TROPA = os.path.join(TROPA_HOME, "tropa")
 WORKSPACES = os.path.expanduser("~/.tropa/workspaces")   # team folders of projects whose own folder is left untouched
 VERSION = open(os.path.join(TROPA_HOME, "VERSION")).read().strip() if os.path.exists(os.path.join(TROPA_HOME, "VERSION")) else "dev"
-CLIS = ["claude", "opencode", "qwen", "codex", "gemini"]
+CLIS = ["claude", "opencode", "qwen", "codex", "gemini", "agy"]
 
 
 def log(msg):
@@ -281,6 +281,34 @@ def opencode_model_ids():
     return {i for i in ids if not i.startswith(("usr/", "home/", "users/", "tmp/"))}
 
 
+def agy_bin():
+    """the Antigravity CLI binary: PATH first, then where its installers put it."""
+    found = shutil.which("agy")
+    if found:
+        return found
+    for c in (os.path.expanduser("~/.local/bin/agy"), "/opt/homebrew/bin/agy", "/usr/local/bin/agy"):
+        if os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return None
+
+
+AGY_MODEL = re.compile(r"^[\s*•>-]*([a-z][a-z0-9]*(?:[.-][a-z0-9]+)+)\b\s*(.*)$")
+
+
+def agy_model_ids(text):
+    """[(id, label)] from `agy models` output: one model per line, its id first ("gemini-3.8-flash-high  Gemini 3.8 Flash").
+    Lines without an id (headings, "Fetching...", a sign-in error) are skipped."""
+    out = []
+    for line in re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text or "").splitlines():
+        m = AGY_MODEL.match(line)
+        if m and not re.search(r"error|sign in|fetching", line, re.I):
+            label = re.sub(r"^[\s:·|-]+", "", m.group(2)).strip()
+            if label.startswith("(") and label.endswith(")"):
+                label = label[1:-1]
+            out.append((m.group(1), label))
+    return out
+
+
 def discover_models():
     out = {c: [] for c in CLIS}
     seen = {c: set() for c in CLIS}
@@ -359,6 +387,16 @@ def discover_models():
     except Exception as e:
         log(f"Gemini models API: {e}")
 
+    # 4c) Antigravity CLI: what your Google account can use (`agy models`, once you are signed in)
+    exe = agy_bin()
+    if exe:
+        try:
+            r = subprocess.run([exe, "models"], capture_output=True, text=True, timeout=40, stdin=subprocess.DEVNULL)
+            for mid, label in agy_model_ids(r.stdout):
+                add("agy", mid, f"{label} · your account" if label else "your account")
+        except Exception as e:
+            log(f"agy models: {e}")
+
     # 6) Ollama: local models that can call tools (agents need tools to use the room), as "ollama/<name>"
     try:
         sys.path.insert(0, os.path.join(TROPA_HOME, "kit", ".agent_sync"))
@@ -379,7 +417,7 @@ def discover_models():
         openrouter = _openrouter()
         if openrouter.key("") or _keys().projects("openrouter"):   # the list itself is public; show it once any key is set
             for m in openrouter.models():
-                for tool in (c for c in CLIS if c != "gemini"):   # Gemini CLI only talks to Google's API
+                for tool in (c for c in CLIS if c not in ("gemini", "agy")):   # Gemini CLI and agy only talk to Google's API
                     add(tool, "openrouter/" + m["id"], m["label"])
         OR_ERROR = ""
     except Exception as e:
@@ -407,6 +445,7 @@ class Host:
           qwen     ~/.qwen/settings.json model, OPENAI_BASE_URL /models (OPENAI_API_KEY / DASHSCOPE_API_KEY)
           opencode `opencode models` (provider/model ids)
           gemini   Gemini API models list (a global Gemini API key), plus the aliases in models.conf
+          agy      `agy models` (the models your Google account can use)
         """
         now = time.time()
         k = _keys()

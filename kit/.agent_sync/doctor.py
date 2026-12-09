@@ -105,6 +105,8 @@ def mcp_url_for(a, ws):
             return mcp_entry(load_json(os.path.join(ws, ".qwen", "settings.json"))["mcpServers"])["httpUrl"]
         if t == "gemini":
             return mcp_entry(load_json(os.path.join(ws, ".gemini", "settings.json"))["mcpServers"])["httpUrl"]
+        if t == "agy":
+            return mcp_entry(load_json(os.path.join(ws, ".agents", "mcp_config.json"))["mcpServers"])["serverUrl"]
         if t == "codex":   # passed at launch with -c; nothing on disk to go stale
             return None
     except Exception:
@@ -117,6 +119,7 @@ CONFIG_FILES = {
     "qwen": ["AGENT.md", "QWEN.md", ".qwen/settings.json"],
     "codex": ["AGENT.md"],
     "gemini": ["AGENT.md", "GEMINI.md", ".gemini/settings.json"],
+    "agy": ["AGENT.md", "GEMINI.md", ".agents/mcp_config.json", "agy-settings.json"],
 }
 HOME = os.path.expanduser("~")
 
@@ -155,6 +158,16 @@ def signin_hint(tool, ws):
         else:
             say(WARN, "Gemini CLI: no API key and no Google sign-in found (~/.gemini/oauth_creds.json)",
                 "add a key in the chat (⚙ Settings → API keys, or this project's 🔑 Keys), or run `gemini` once and sign in with Google")
+    elif tool == "agy":
+        import keys
+        where = keys.get("gemini", config.load()["project"])[1]
+        if where:
+            say(OK, "Antigravity CLI: Gemini API key from " + {"project": "this project's own key", "env": "$GEMINI_API_KEY", "file": "your global key"}[where])
+        elif os.environ.get("AGY_ADC_AUTH"):
+            say(OK, "Antigravity CLI: signed in with Google Cloud credentials (AGY_ADC_AUTH)")
+        else:   # its Google sign-in is in the system keyring, which this check can't read
+            say(OK, "Antigravity CLI: uses your Google sign-in (kept in the system keyring)",
+                "if its window shows 'Select login method', run `agy` once in a terminal and sign in")
 
 
 def main():

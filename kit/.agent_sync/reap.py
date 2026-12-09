@@ -150,7 +150,7 @@ def find(cfg, agent=None, orphans_only=False, loose=True):
 
 
 # What the "Running now" list leaves out: the agents' CLIs and their helpers, shells, and the tropa kit itself
-CLI_BITS = re.compile(r"(^|/)(claude|codex|opencode|opencode-cli|gemini|qwen|tmux|start_agent\.sh|room_watcher\.py|config\.py|setup_agent\.py)(\s|$)"
+CLI_BITS = re.compile(r"(^|/)(claude|codex|opencode|opencode-cli|gemini|qwen|agy|tmux|start_agent\.sh|room_watcher\.py|config\.py|setup_agent\.py)(\s|$)"
                       r"|@anthropic-ai/claude-code|@openai/codex|@google/gemini-cli|@qwen-code|opencode-ai|\bmcp\b|mcp-server|\bcaffeinate\b|^(\S*/)?sleep\s", re.I)
 SHELLS = {"bash", "-bash", "sh", "zsh", "-zsh", "dash", "fish", "login"}
 

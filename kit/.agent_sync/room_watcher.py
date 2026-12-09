@@ -129,7 +129,9 @@ def pane_rows(cfg, window):
     return [r.rstrip() for r in out.splitlines()]
 
 
-OPTION = re.compile(r"^[\s│┃║]*[❯>›▶●○◯◉]?\s*(\d+[.)]|\[[ xX]\])\s+\S")   # "❯ 1. Yes", "2) No", "[ ] Allow"
+OPTION = re.compile(r"^[\s│┃║]*[❯>›▶●○◯◉]?\s*(\d+[.)]\s+\S|\[[ xX]\]\s+\S|(Yes|No),\s)")   # "❯ 1. Yes", "2) No", "[ ] Allow", "> Yes, allow"
+# Prompts every project knows, on top of settings.approval_patterns (a new CLI's prompts reach existing projects too)
+BUILTIN_APPROVAL = [r"Yes, allow (tool call|access|creation)", r"Run this command\?", r"Yes, grant permission for"]   # Antigravity CLI
 INPUT_BOX = re.compile(r"^\s*[─━]{20,}")                                           # Claude's idle input box border
 PROMPT_TAIL = 5                                                                    # rows allowed after the last option (footers, borders)
 
@@ -152,7 +154,7 @@ def real_prompt(rows, i):
 def approval_in(cfg, rows):
     """(signature, snippet) if these screen rows show an approval prompt, else None."""
     rows = [r for r in rows if r.strip()][-30:]
-    pats = [re.compile(p, re.I) for p in cfg.get("approval_patterns", [])]
+    pats = [re.compile(p, re.I) for p in list(cfg.get("approval_patterns", [])) + BUILTIN_APPROVAL]
     for i in range(len(rows) - 1, -1, -1):
         if any(p.search(rows[i]) for p in pats) and real_prompt(rows, i):
             clean = [BOX.sub(" ", r).strip() for r in rows[max(0, i - 8): i + 6]]
@@ -359,7 +361,8 @@ MENU = re.compile(r"Enter to (confirm|select|continue)|Press Enter to continue|\
 # A CLI on its first-run screens (theme, login): it isn't signed in on this computer, or it's a different install
 # of the CLI than the one you signed in with.
 FIRST_RUN = re.compile(r"Select login method|Choose the text style that looks best|Welcome to Claude Code.*\n.*Let's get started|"
-                       r"Sign in with ChatGPT|How would you like to authenticate|Get started with Gemini", re.I)
+                       r"Sign in with ChatGPT|How would you like to authenticate|Get started with Gemini|"
+                       r"Welcome to Antigravity CLI!|Terms of Service & Data Use", re.I)
 
 
 def first_run(rows):
@@ -1420,7 +1423,7 @@ class Watcher:
         say(self.cfg, f"🔁 `{a}` now runs on `{new or 'its CLI default'}` (was `{old or 'default'}`): {how}.")
 
     # -- automatic compaction: keep sessions small, for every CLI (its own /compact or /compress) --
-    COMPACT = {"gemini": "/compress", "qwen": "/compress"}   # the others: /compact
+    COMPACT = {"gemini": "/compress", "qwen": "/compress"}   # the others (agy too): /compact
 
     def compact_settings(self):
         on = self.cfg.get("auto_compact", True) not in (False, "false", 0, "0")

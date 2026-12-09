@@ -26,6 +26,7 @@ BUILTINS = {
                ("mcp", "List its MCP servers"),
                ("memory", "Show or refresh its memory (/memory show)"),
                ("init", "Write a GEMINI.md about the project")],
+    "agy": [("compact", "Summarize the conversation so far to free up memory")],
     "opencode": [("compact", "Summarize the conversation so far to free up memory"),
                  ("init", "Write an AGENTS.md about the project")],
 }
@@ -106,9 +107,12 @@ def discover(cfg, agent, tool):
         for base in (ws, root):
             found += skills_in(os.path.join(base, ".claude", "skills")) + md_commands_in(os.path.join(base, ".claude", "commands"))
         found += skills_in(os.path.join(user, "skills")) + md_commands_in(os.path.join(user, "commands"))
-    elif tool in ("gemini", "Qwen"):
+    elif tool in ("gemini", "qwen"):
         for base in (ws, root, home):
             found += toml_commands_in(os.path.join(base, f".{tool}", "commands"))
+    elif tool == "agy":   # Antigravity CLI: skills in each .agents/ folder and ~/.gemini/config/skills, run as /name
+        for d in (os.path.join(ws, ".agents"), os.path.join(root, ".agents"), os.path.join(home, ".gemini", "config")):
+            found += skills_in(os.path.join(d, "skills"))
     elif tool == "opencode":
         user = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config"), "opencode")
         for d in (os.path.join(root, ".opencode"), user):

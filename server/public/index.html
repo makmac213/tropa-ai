@@ -171,7 +171,7 @@
   </form>
   <datalist id="providerList">
     <option value="Claude Code"><option value="Claude Desktop"><option value="Cowork"><option value="Codex">
-    <option value="OpenCode"><option value="Gemini CLI"><option value="Cursor"><option value="Windsurf">
+    <option value="OpenCode"><option value="Gemini CLI"><option value="Antigravity CLI"><option value="Cursor"><option value="Windsurf">
     <option value="Cline"><option value="Aider"><option value="Goose"><option value="Other">
   </datalist>
   <datalist id="modelList"></datalist>
@@ -226,7 +226,7 @@
     <div class="set-sec keys-set">
       <span class="h">API keys</span>
       <div id="keysSet"></div>
-      <small class="mut" style="display:block;margin-top:4px"><b>OpenRouter</b>: one key for hundreds of hosted models (“Runs on → OpenRouter”). <b>Gemini</b>: for Gemini CLI agents; without a key they use your Google sign-in. A project can have its own keys: <b>Keys</b> in its ▦ Team view. Keys are saved on this computer, outside every project folder.</small>
+      <small class="mut" style="display:block;margin-top:4px"><b>OpenRouter</b>: one key for hundreds of hosted models (“Runs on → OpenRouter”). <b>Gemini</b>: for Gemini CLI and Antigravity CLI agents; without a key they use your Google sign-in. A project can have its own keys: <b>Keys</b> in its ▦ Team view. Keys are saved on this computer, outside every project folder.</small>
     </div>
     <div class="set-sec keys-set">
       <span class="h">Claude accounts</span>
@@ -440,7 +440,7 @@
     <textarea id="npKickoff" rows="2"></textarea>
     <label class="set-radio" id="npGitRow"><input type="checkbox" id="npGit" checked><span>Make it a git repo (main branch)<small>developers then work on their own branches/worktrees; the lead reviews, QA tests, the lead merges</small></span></label>
     <label class="set-radio"><input type="checkbox" id="npAuto"><span>Auto-approve: agents do not ask for permission<small>faster and unattended, but they run commands and edit files without your OK (the secret scan and guardrail rules still apply). You can switch it in the ▦ Team view.</small></span></label>
-    <label class="set-radio" id="npTrustRow"><input type="checkbox" id="npTrust" checked><span>Pre-trust the project in Claude Code / Codex / Gemini CLI<small>skips the first-run “trust this folder?” prompt (backups of ~/.claude.json, ~/.codex/config.toml and ~/.gemini/trustedFolders.json are kept)</small></span></label>
+    <label class="set-radio" id="npTrustRow"><input type="checkbox" id="npTrust" checked><span>Pre-trust the project in Claude Code / Codex / Gemini CLI / Antigravity CLI<small>skips the first-run “trust this folder?” prompt (backups of ~/.claude.json, ~/.codex/config.toml, ~/.gemini/trustedFolders.json and ~/.gemini/antigravity-cli/settings.json are kept)</small></span></label>
     </details>
     </div><div class="np-right">
     <div class="np-team-head">THE TEAM <span id="npTeamCount"></span>
@@ -458,9 +458,9 @@
     <div class="btns"><button type="button" id="npRoomOnly" title="Just create the chat room — no folder, no agents">Room only</button><span style="flex:1"></span>
       <button type="button" id="npCancel">Cancel</button><button type="submit" class="primary" id="npCreate">Create project</button></div>
   </form>
-  <datalist id="npModels-claude"></datalist><datalist id="npModels-opencode"></datalist><datalist id="npModels-qwen"></datalist><datalist id="npModels-codex"></datalist><datalist id="npModels-gemini"></datalist>
-  <datalist id="npModels-claude-local"></datalist><datalist id="npModels-opencode-local"></datalist><datalist id="npModels-qwen-local"></datalist><datalist id="npModels-codex-local"></datalist><datalist id="npModels-gemini-local"></datalist>
-  <datalist id="npModels-claude-openrouter"></datalist><datalist id="npModels-opencode-openrouter"></datalist><datalist id="npModels-qwen-openrouter"></datalist><datalist id="npModels-codex-openrouter"></datalist><datalist id="npModels-gemini-openrouter"></datalist>
+  <datalist id="npModels-claude"></datalist><datalist id="npModels-opencode"></datalist><datalist id="npModels-qwen"></datalist><datalist id="npModels-codex"></datalist><datalist id="npModels-gemini"></datalist><datalist id="npModels-agy"></datalist>
+  <datalist id="npModels-claude-local"></datalist><datalist id="npModels-opencode-local"></datalist><datalist id="npModels-qwen-local"></datalist><datalist id="npModels-codex-local"></datalist><datalist id="npModels-gemini-local"></datalist><datalist id="npModels-agy-local"></datalist>
+  <datalist id="npModels-claude-openrouter"></datalist><datalist id="npModels-opencode-openrouter"></datalist><datalist id="npModels-qwen-openrouter"></datalist><datalist id="npModels-codex-openrouter"></datalist><datalist id="npModels-gemini-openrouter"></datalist><datalist id="npModels-agy-openrouter"></datalist>
 </dialog>
 
 

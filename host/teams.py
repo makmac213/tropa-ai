@@ -12,7 +12,7 @@ from design_systems import parse   # the same front matter + body format
 
 ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
-TOOLS = {"claude", "codex", "opencode", "qwen", "gemini"}
+TOOLS = {"claude", "codex", "opencode", "qwen", "gemini", "agy"}
 MAX_MEMBERS, MAX_PROMPT = 12, 6000
 
 
