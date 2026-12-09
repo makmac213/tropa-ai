@@ -18,6 +18,9 @@ runs tropa's scripts; it never runs commands sent by the server.
 import argparse, glob, json, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 TROPA_HOME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(TROPA_HOME, "kit", ".agent_sync"))
+import tropa_api  # noqa: E402
+from tropa_api import tropa_key  # noqa: E402,F401
 TROPA = os.path.join(TROPA_HOME, "tropa")
 WORKSPACES = os.path.expanduser("~/.tropa/workspaces")   # team folders of projects whose own folder is left untouched
 VERSION = open(os.path.join(TROPA_HOME, "VERSION")).read().strip() if os.path.exists(os.path.join(TROPA_HOME, "VERSION")) else "dev"
@@ -90,20 +93,6 @@ def tools_catalog():
     return [{"id": t["id"], "name": t.get("name", t["id"]), "summary": t.get("summary", ""), "docs": t.get("docs", ""),
              "params": t.get("params", []), "token_env": t.get("token_env", ""),
              "token_set": bool(t.get("token_env") and os.environ.get(t["token_env"]))} for t in tools]
-
-
-def tropa_key(server):
-    """The server's key (~/.tropa/secret-<port>.key, made by tropa start), sent as X-Tropa-Key with every change.
-    Agents never get it, so they can't act as the human or pose as this program."""
-    if os.environ.get("TROPA_SECRET"):
-        return os.environ["TROPA_SECRET"].strip()
-    port = urllib.parse.urlparse(server).port or 80
-    base = os.environ.get("TROPA_STATE") or os.path.join(os.path.expanduser("~"), ".tropa")
-    try:
-        with open(os.path.join(base, "secret-%d.key" % port)) as f:
-            return f.read().strip()
-    except OSError:
-        return ""
 
 
 def slugify(s):
@@ -794,19 +783,7 @@ class Host:
             log(f"could not report share #{sid}: {e}")
 
     def http(self, path, body=None, timeout=15, method=None):
-        req = urllib.request.Request(self.server + "/api" + path,
-                                     data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Content-Type": "application/json", "X-Tropa-Key": tropa_key(self.server)},
-                                     method=method or ("POST" if body is not None else "GET"))
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return json.loads(r.read().decode() or "null")
-        except urllib.error.HTTPError as e:
-            try:
-                msg = json.loads(e.read().decode()).get("error")
-            except Exception:
-                msg = None
-            raise RuntimeError(msg or f"HTTP {e.code}") from None
+        return tropa_api.request(self.server, path, body, timeout=timeout, method=method)
 
     # ---------- job helpers ----------
     def report(self, job, message=None, status=None, folder=None):

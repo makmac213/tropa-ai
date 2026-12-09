@@ -28,6 +28,8 @@ sys.dont_write_bytecode = True
 import config
 import reap
 import agent_opts
+import tropa_api
+from tropa_api import tropa_key  # noqa: F401  (also used by tests and the file uploads below)
 try:
     import team_skills
 except ImportError:   # mid `tropa update`, like slash below
@@ -94,35 +96,8 @@ def cloud_send(cfg, a, text):
 
 
 # ---------- TropaAI ----------
-def tropa_key(server):
-    """The server's key (~/.tropa/secret-<port>.key, made by tropa start), sent as X-Tropa-Key with every change.
-    Agents never get it, so they cannot act as the human or pose as this program."""
-    if os.environ.get("TROPA_SECRET"):
-        return os.environ["TROPA_SECRET"].strip()
-    port = urllib.parse.urlparse(server).port or 80
-    base = os.environ.get("TROPA_STATE") or os.path.join(os.path.expanduser("~"), ".tropa")
-    try:
-        with open(os.path.join(base, "secret-%d.key" % port)) as f:
-            return f.read().strip()
-    except OSError:
-        return ""
-
-
 def http(cfg, path, body=None, timeout=10, method=None):
-    req = urllib.request.Request(cfg["server"] + "/api" + path,
-                                 data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json", "X-Tropa-Key": tropa_key(cfg["server"])},
-                                 method=method or ("POST" if body is not None else "GET"))
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read().decode() or "null")
-    except urllib.error.HTTPError as e:
-        try:
-            msg = json.loads(e.read().decode()).get("error")
-        except Exception:
-            msg = None
-        raise RuntimeError(msg or f"HTTP {e.code}") from None
-
+    return tropa_api.request(cfg["server"], path, body, timeout=timeout, method=method)
 
 def room_q(cfg):
     return urllib.parse.quote(cfg["room"], safe="")

@@ -2558,12 +2558,32 @@ api.post('/host/poll', wrap(async (req, res) => {
 }));
 // OpenRouter key from the monitor: passed to the host helper (which checks it with OpenRouter and saves it in
 // ~/.config/tropa/openrouter.key, mode 600). The server only relays it: never stored, logged or broadcast.
-const secretJobs = new Map();   // id -> { resolve, timer }
+// Ask the host helper to do one thing and wait for its answer. It answers at POST /host/<route>/:id, which calls
+// hostAnswer with the job types that route may answer. Times out with { ok: false, error }.
+const hostAsks = new Map();   // id -> { type, resolve, timer }
+function askHost(job, { ms = 45000, late = 'the host helper did not answer in time; try again' } = {}) {
+  const id = crypto.randomUUID();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { hostAsks.delete(id); resolve({ ok: false, error: late }); }, ms);
+    hostAsks.set(id, { type: job.type, resolve, timer });
+    host.queue.push({ ...job, id });
+    for (const f of [...host.waiters]) f();
+  });
+}
+function hostAnswer(req, types, answer) {
+  const j = hostAsks.get(req.params.id);
+  if (!j || !types.includes(j.type)) throw new UserError('unknown request (it may have timed out)');
+  hostAsks.delete(req.params.id); clearTimeout(j.timer);
+  j.resolve(answer(req.body || {}));
+  return { ok: true };
+}
+function needHost() {
+  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+}
 
 // ---------- New project by chat: Claude Code on the host turns a conversation into a project plan ----------
 // The browser keeps the conversation and sends all of it each turn; the host helper runs `claude -p` (no tools, no
 // saved session) and answers here. Nothing is created until the human confirms the plan (POST /projects as usual).
-const chatJobs = new Map();   // id -> { resolve, timer }
 function chatContext() {
   const i = host.info || {};
   const pick = (list, n) => (list || []).map((m) => (m.label ? `${m.id} (${m.label})` : m.id)).slice(0, n);
@@ -2607,60 +2627,35 @@ function parseChatAnswer(text) {
   return { reply: t.slice(0, 6000), plan: null };
 }
 api.post('/project-chat', wrap(async (req) => {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   if (!host.info.claude?.installed) throw new UserError('Claude Code is not installed on this computer: curl -fsSL https://claude.ai/install.sh | bash');
   const msgs = (Array.isArray(req.body?.messages) ? req.body.messages : []).slice(-40)
     .map((m) => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 8000) })).filter((m) => m.content);
   if (!msgs.length || msgs[msgs.length - 1].role !== 'user') throw new UserError('say something first');
-  const id = crypto.randomUUID();
-  const ans = await new Promise((resolve) => {
-    const timer = setTimeout(() => { chatJobs.delete(id); resolve({ ok: false, error: 'Claude took too long to answer; try again' }); }, 240000);
-    chatJobs.set(id, { resolve, timer });
-    host.queue.push({ type: 'project_chat', id, messages: msgs, context: chatContext() });
-    for (const f of [...host.waiters]) f();
-  });
+  const ans = await askHost({ type: 'project_chat', messages: msgs, context: chatContext() }, { ms: 240000, late: 'Claude took too long to answer; try again' });
   if (!ans.ok) return { ok: false, error: ans.error, auth: !!ans.auth };
   return { ok: true, ...parseChatAnswer(ans.text) };
 }));
-api.post('/host/chat/:id', wrap((req) => {
-  const j = chatJobs.get(req.params.id);
-  if (!j) throw new UserError('unknown request (it may have timed out)');
-  chatJobs.delete(req.params.id); clearTimeout(j.timer);
-  const b = req.body || {};
-  j.resolve({ ok: !!b.ok, text: String(b.text || '').slice(0, 60000), error: String(b.error || '').slice(0, 600), auth: !!b.auth });
-  return { ok: true };
-}));
+api.post('/host/chat/:id', wrap((req) => hostAnswer(req, ['project_chat'], (b) =>
+  ({ ok: !!b.ok, text: String(b.text || '').slice(0, 60000), error: String(b.error || '').slice(0, 600), auth: !!b.auth }))));
 api.post('/host/openrouter', wrap(async (req) => {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const clear = req.body?.clear === true;
   const key = String(req.body?.key || '').trim();
   if (!clear && !/^[\x21-\x7e]{16,300}$/.test(key)) throw new UserError('that does not look like an OpenRouter key (they start with sk-or-)');
-  const id = crypto.randomUUID();
-  const result = await new Promise((resolve) => {
-    const timer = setTimeout(() => { secretJobs.delete(id); resolve({ ok: false, error: "the host helper did not answer in time; try again" }); }, 45000);
-    secretJobs.set(id, { resolve, timer });
-    host.queue.push(clear ? { type: 'openrouter_key', id, clear: true } : { type: 'openrouter_key', id, key });
-    for (const f of [...host.waiters]) f();
-  });
-  return result;
+  return askHost(clear ? { type: 'openrouter_key', clear: true } : { type: 'openrouter_key', key });
 }));
 // API keys (OpenRouter, Gemini), global or for one project: { key } to save (the host checks it first), { clear: true } to remove.
 // Like the OpenRouter key: relayed to the host helper, never stored, logged or broadcast here.
 api.post('/host/keys/:provider', wrap(async (req) => {
   const prov = String(req.params.provider || '');
   if (!KEY_PROVIDERS[prov]) throw new UserError(`unknown provider "${prov}"`);
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const clear = req.body?.clear === true;
   const key = String(req.body?.key || '').trim();
   const project = req.body?.project ? slugify(req.body.project) : '';
   if (!clear && !/^[\x21-\x7e]{16,300}$/.test(key)) throw new UserError(`that does not look like ${prov === 'gemini' ? 'a Gemini API key (they start with AIza)' : 'an OpenRouter key (they start with sk-or-)'}`);
-  const id = crypto.randomUUID();
-  const result = await new Promise((resolve) => {
-    const timer = setTimeout(() => { secretJobs.delete(id); resolve({ ok: false, error: "the host helper did not answer in time; try again" }); }, 45000);
-    secretJobs.set(id, { resolve, timer });
-    host.queue.push({ type: 'api_key', id, provider: prov, project, ...(clear ? { clear: true } : { key }) });
-    for (const f of [...host.waiters]) f();
-  });
+  const result = await askHost({ type: 'api_key', provider: prov, project, ...(clear ? { clear: true } : { key }) });
   if (project && result.ok) {
     const roomId = `project:${project}`;
     if (q.getRoom.get(roomId)) watcherSay(roomId, clear ? `🔑 Removed this project's own ${KEY_PROVIDERS[prov]} key; its agents use the global key (or sign-in) from their next restart.`
@@ -2670,32 +2665,18 @@ api.post('/host/keys/:provider', wrap(async (req) => {
 }));
 // Browse… in the New project form: the host helper shows the computer's own folder chooser and sends back the path
 // (a web page can't learn a folder's path). It waits for you in the dialog, so the request can take minutes.
-const pickJobs = new Map();   // id -> { resolve, timer }
 api.post('/host/pick-folder', wrap(async (req) => {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
-  const id = crypto.randomUUID();
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => { pickJobs.delete(id); resolve({ ok: false, error: 'the folder picker was open too long; try again' }); }, 10 * 60e3);
-    pickJobs.set(id, { resolve, timer });
-    host.queue.push({ type: 'pick_folder', id, purpose: req.body?.purpose === 'parent' ? 'parent' : 'project' });
-    for (const f of [...host.waiters]) f();
-  });
+  needHost();
+  return askHost({ type: 'pick_folder', purpose: req.body?.purpose === 'parent' ? 'parent' : 'project' }, { ms: 10 * 60e3, late: 'the folder picker was open too long; try again' });
 }));
-api.post('/host/picked/:id', wrap((req) => {
-  const j = pickJobs.get(req.params.id);
-  if (!j) throw new UserError('unknown request (it may have timed out)');
-  pickJobs.delete(req.params.id); clearTimeout(j.timer);
-  const b = req.body || {};
-  j.resolve({ ok: !!b.ok, cancelled: !!b.cancelled, path: typeof b.path === 'string' ? b.path.slice(0, 500) : '', error: String(b.error || '').slice(0, 400) });
-  return { ok: true };
-}));
+api.post('/host/picked/:id', wrap((req) => hostAnswer(req, ['pick_folder'], (b) =>
+  ({ ok: !!b.ok, cancelled: !!b.cancelled, path: typeof b.path === 'string' ? b.path.slice(0, 500) : '', error: String(b.error || '').slice(0, 400) }))));
 // Connect Claude Desktop to a room: the host helper finds the app's settings file and adds (or removes) this room's entry,
 // so nobody edits JSON by hand. { action: 'status' | 'connect' | 'disconnect', agent }.
-const desktopJobs = new Map();   // id -> { resolve, timer }
 api.post('/rooms/:id/claude-desktop', wrap(async (req) => {
   const roomId = roomOf(req), project = String(roomId).replace(/^project:/, '');
   if (!roomId.startsWith('project:')) throw new UserError('Claude Desktop connects to a project room');
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const action = ['connect', 'disconnect'].includes(req.body?.action) ? req.body.action : 'status';
   const agent = String(req.body?.agent || '').trim().replace(/^@/, '');
   if (action === 'connect') {
@@ -2703,37 +2684,21 @@ api.post('/rooms/:id/claude-desktop', wrap(async (req) => {
     const current = String(req.body?.current || '').toLowerCase();   // the name it's connected as already: keeping it is fine
     if (q.getAgent.get(agent) && agent.toLowerCase() !== current) throw new UserError(`@${agent} is already taken by another agent; pick another name, e.g. ${agent}-desktop`);
   }
-  const id = crypto.randomUUID();
-  const result = await new Promise((resolve) => {
-    const timer = setTimeout(() => { desktopJobs.delete(id); resolve({ ok: false, error: "the host helper did not answer in time; try again" }); }, 45000);
-    desktopJobs.set(id, { resolve, timer });
-    host.queue.push({ type: 'claude_desktop', id, action, project, agent });
-    for (const f of [...host.waiters]) f();
-  });
+  const result = await askHost({ type: 'claude_desktop', action, project, agent });
   if (result.ok && action === 'connect') watcherSay(roomId, `Claude Desktop is connected to this room as @${result.agent}. It joins when you next open Claude Desktop and ask it to check the room; it is not woken like the team's agents.`);
   if (result.ok && action === 'disconnect' && result.removed) watcherSay(roomId, 'Claude Desktop is disconnected from this room (from its next restart).');
   return result;
 }));
-api.post('/host/desktop/:id', wrap((req) => {
-  const j = desktopJobs.get(req.params.id);
-  if (!j) throw new UserError('unknown request (it may have timed out)');
-  desktopJobs.delete(req.params.id); clearTimeout(j.timer);
-  const b = req.body || {}, str = (v, n) => String(v ?? '').slice(0, n);
+api.post('/host/desktop/:id', wrap((req) => hostAnswer(req, ['claude_desktop'], (b) => {
+  const str = (v, n) => String(v ?? '').slice(0, n);
   const list = (v) => (Array.isArray(v) ? v.slice(0, 5).map((x) => str(x, 400)) : []);
-  j.resolve({ ok: !!b.ok, error: str(b.error, 600), note: str(b.note, 300), platform: ['windows', 'mac'].includes(b.platform) ? b.platform : '',
+  return { ok: !!b.ok, error: str(b.error, 600), note: str(b.note, 300), platform: ['windows', 'mac'].includes(b.platform) ? b.platform : '',
     installed: !!b.installed, agent: str(b.agent, 40), removed: !!b.removed, files: list(b.files), url: str(b.url, 400),
-    connected: Array.isArray(b.connected) ? b.connected.slice(0, 50).map((c) => ({ project: str(c?.project, 80), agent: str(c?.agent, 40) })) : [] });
-  return { ok: true };
-}));
-api.post('/host/secret/:id', wrap((req) => {
-  const j = secretJobs.get(req.params.id);
-  if (!j) throw new UserError('unknown request (it may have timed out)');
-  secretJobs.delete(req.params.id); clearTimeout(j.timer);
-  const b = req.body || {};
-  j.resolve({ ok: !!b.ok, error: String(b.error || '').slice(0, 300), models: Number(b.models) || 0, masked: String(b.masked || '').slice(0, 40),
-    source: ['env', 'file', 'project'].includes(b.source) ? b.source : '', ready: !!b.ready });
-  return { ok: true };
-}));
+    connected: Array.isArray(b.connected) ? b.connected.slice(0, 50).map((c) => ({ project: str(c?.project, 80), agent: str(c?.agent, 40) })) : [] };
+})));
+api.post('/host/secret/:id', wrap((req) => hostAnswer(req, ['openrouter_key', 'api_key'], (b) =>
+  ({ ok: !!b.ok, error: String(b.error || '').slice(0, 300), models: Number(b.models) || 0, masked: String(b.masked || '').slice(0, 40),
+    source: ['env', 'file', 'project'].includes(b.source) ? b.source : '', ready: !!b.ready }))));
 api.post('/host/jobs/:id', wrap((req) => {
   const job = jobs.get(req.params.id);
   if (!job) throw new UserError('unknown job');
@@ -2761,7 +2726,7 @@ function leadOrchestrator() {
 }
 api.post('/projects', wrap((req) => createProject(req.body || {})));
 function createProject(b) {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const name = String(b.name || '').trim().slice(0, 80);
   const slug = slugify(b.slug || name);
   if (!slug) throw new UserError('project name is required');
@@ -2890,7 +2855,7 @@ const shareChanged = (s) => broadcast({ type: 'share', share: shareView(s) });
 const shareNote = (roomId, text) => { try { postMessage({ room: roomId, sender: 'tropa', kind: 'system', content: text }); } catch (e) { console.error(e); } };
 const hoursLabel = (h) => (h ? `${h} h` : 'until you stop it');
 function ngrokReady() {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const n = host.info.ngrok || {};
   if (!n.installed) throw new UserError('ngrok is not installed on your machine (it is optional). Install it from https://ngrok.com/download, then run: ngrok config add-authtoken <your token>');
   if (!n.authed) throw new UserError('ngrok needs your authtoken once: ngrok config add-authtoken <token> (free at https://dashboard.ngrok.com/get-started/your-authtoken)');
@@ -3651,7 +3616,7 @@ function freeName(roomId, base) {
   return '';
 }
 function queueAddAgent(roomId, slug, a, { start = true, trust = true } = {}) {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   removedAgents.delete(a.name.toLowerCase());   // re-adding a removed name is allowed
   const job = { id: require('node:crypto').randomUUID(), type: 'add_agent', room_id: roomId, slug, agent: a,
     start: start !== false, trust: trust !== false, status: 'queued', log: [] };
@@ -3661,7 +3626,7 @@ function queueAddAgent(roomId, slug, a, { start = true, trust = true } = {}) {
   return job;
 }
 api.post('/projects/:slug/agents', wrap((req) => {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const slug = slugify(req.params.slug);
   const roomId = `project:${slug}`;
   requireRoom(roomId);
@@ -4058,7 +4023,7 @@ api.post('/rooms/:id/start', wrap((req) => {
   const roomId = roomOf(req);
   if (!roomId.startsWith('project:')) throw new UserError('only project rooms have a team');
   const slug = roomId.slice('project:'.length);
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const job = { id: require('node:crypto').randomUUID(), type: 'start_team', room_id: roomId, slug, status: 'queued', log: [] };
   jobs.set(job.id, job);
   host.queue.push({ ...job, log: undefined });

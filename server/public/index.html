@@ -5570,7 +5570,11 @@
       groups.get(k).tasks.push(t);
     }
     let gs = [...groups.values()];
-    if (!showDone) gs = gs.filter((g) => g.tasks.some((t) => t.status !== 'done'));
+    for (const g of gs) g.total = g.tasks.length;
+    if (!showDone) {   // open requests only, and in them only the unfinished tasks (a request with 200 done cards shows its 3 open ones)
+      for (const g of gs) { const open = g.tasks.filter((t) => t.status !== 'done'); g.hidden = g.tasks.length - open.length; g.tasks = open; }
+      gs = gs.filter((g) => g.tasks.length);
+    }
     gs.sort((a, b) => Math.max(...b.tasks.map((t) => t.updated_at)) - Math.max(...a.tasks.map((t) => t.updated_at)));   // most recent first
     for (const g of gs) {
       const n = new Map(); for (const t of g.tasks) n.set(t.created_by || '', (n.get(t.created_by || '') || 0) + 1);
@@ -5611,13 +5615,13 @@
       srcX = 190; srcName = reqBy;
       if (hasPlan) {
         parts.push(`<div class="fw-box fw-plan" style="left:226px;top:${midY - 52}px;width:124px;height:104px"><div class="fw-who">${av(g.planner, 22)}<b>${esc(g.planner)}</b></div>
-          <div class="fw-s">Planned it: ${n} task${n === 1 ? '' : 's'}</div></div>`);
+          <div class="fw-s">Planned it: ${g.total} task${g.total === 1 ? '' : 's'}</div>${g.hidden ? `<div class="mut fw-xs">${g.hidden} done, hidden</div>` : ''}</div>`);
         arrow(`M190 ${midY} L224 ${midY}`, '', 'asked', 207, midY - 18);
         srcX = 350; srcName = g.planner;
       }
     } else {
       parts.push(`<div class="fw-box fw-plan" style="left:0;top:${midY - 52}px;width:180px;height:104px"><div class="fw-who">${av(g.planner || '?', 22)}<b>${esc(g.planner || 'Someone')}</b></div>
-        <div class="fw-s">Added ${n} task${n === 1 ? '' : 's'}${sameName(g.planner, myName()) ? ' on the board' : ''}</div><div class="mut fw-xs">No request linked</div></div>`);
+        <div class="fw-s">Added ${g.total} task${g.total === 1 ? '' : 's'}${sameName(g.planner, myName()) ? ' on the board' : ''}</div><div class="mut fw-xs">No request linked${g.hidden ? ` · ${g.hidden} done, hidden` : ''}</div></div>`);
       srcX = 180; srcName = g.planner;
     }
     g.tasks.forEach((t) => {
