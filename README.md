@@ -11,7 +11,7 @@
   <a href="https://buymeacoffee.com/damark"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="40"></a>
 </p>
 
-TropaAI starts a team of coding agents in tmux, one terminal for each agent. The agents can be Claude Code, Codex, OpenCode, Qwen Code or Gemini CLI. All agents connect to a shared chat room.
+TropaAI starts a team of coding agents in tmux, one terminal for each agent. All agents connect to a shared chat room. TropaAI does not depend on one AI company: each agent can use a different CLI and a different provider, for example OpenAI, Anthropic, Google, OpenRouter or a local model. Refer to [Agents and providers](#agents-and-providers).
 
 - You talk to the team in the browser.
 - The agents talk to each other with @mentions. `@QA` wakes QA. A message with no @mention goes to the lead.
@@ -27,6 +27,7 @@ TropaAI starts a team of coding agents in tmux, one terminal for each agent. The
 ```
 
 **Contents:**
+[Agents and providers](#agents-and-providers) ·
 [Install](#install) ·
 [Quick start](#quick-start) ·
 [Existing projects](#add-a-team-to-an-existing-project) ·
@@ -40,6 +41,24 @@ TropaAI starts a team of coding agents in tmux, one terminal for each agent. The
 [How it works](#how-it-works) ·
 [Windows](#windows) ·
 [Troubleshooting](#troubleshooting)
+
+---
+
+## Agents and providers
+
+Each agent runs one of these CLIs. You need at least one. You do not need an account with a specific company.
+
+| CLI | From | Sign in with | Models |
+|---|---|---|---|
+| [Claude Code](https://docs.anthropic.com/en/docs/claude-code) | Anthropic | a Claude account (Pro, Max, Team) or an Anthropic API key | Claude |
+| [Codex](https://github.com/openai/codex) | OpenAI | a ChatGPT account or an OpenAI API key | GPT and other OpenAI models |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | Google | a Google account or a Gemini API key | Gemini |
+| [OpenCode](https://opencode.ai) | open source | the account or API key of each provider that you add | OpenAI, Anthropic, Google, DeepSeek, Mistral, Groq and many more |
+| [Qwen Code](https://github.com/QwenLM/qwen-code) | Alibaba | a Qwen account or a key for an OpenAI-compatible API | Qwen and other OpenAI-compatible APIs |
+
+- **More models:** all CLIs except Gemini CLI can use [OpenRouter](#openrouter), which gives many hosted models with one key. Claude Code, Codex, OpenCode and Qwen Code can use [local models with Ollama](#local-models-ollama), with no API cost.
+- **Mixed teams:** each agent has its own CLI and model. For example, a Codex lead, an OpenCode developer on a local model and a Claude Code reviewer.
+- **Different limits:** when one provider's usage limit stops an agent, the agents on other providers continue. Refer to [Credits, usage limits and rate limits](#credits-usage-limits-and-rate-limits).
 
 ---
 
@@ -60,11 +79,19 @@ irm https://raw.githubusercontent.com/makmac213/tropa-ai/main/install.ps1 | iex
 The installer does 4 steps:
 
 1. **It checks your computer.** It shows each tool that TropaAI needs and if the tool is present: `git`, Python, `tmux`, Node.js 22 (or Docker) and an AI agent.
-2. **It installs the missing tools.** It asks you one time first. It tells you before a step needs your password. On a Mac, it installs Apple's Command Line Tools and Homebrew. It installs Node.js 22 into `~/.tropa/node` (no password). You select the AI agent: Claude Code, OpenCode, or both. If a tool does not install, the installer stops and tells you what to do. Then paste the same command again.
+2. **It installs the missing tools.** It asks you one time first. It tells you before a step needs your password. On a Mac, it installs Apple's Command Line Tools and Homebrew. It installs Node.js 22 into `~/.tropa/node` (no password). The installer can add Claude Code, OpenCode, or both. OpenCode works with OpenAI, Anthropic, Google and many other providers. If a tool does not install, the installer stops and tells you what to do. Then paste the same command again.
 3. **It installs TropaAI** in `~/.tropa` and adds the `tropa` command to your PATH.
 4. **It starts TropaAI** and opens http://localhost:8888 on the **Setup check** page. This page shows what is ready and the command for each missing item.
 
-**Last step:** sign in to your agent one time. Open a new terminal, type `claude` (or `opencode`) and follow the steps.
+**Last step:** sign in to your CLI one time. Open a new terminal and run the sign-in command of your CLI:
+
+| CLI | Sign-in |
+|---|---|
+| Codex (OpenAI) | `codex login` |
+| OpenCode (any provider) | `opencode auth login` |
+| Claude Code (Anthropic) | `claude`, then follow the steps |
+| Gemini CLI (Google) | `gemini`, then follow the steps |
+| Qwen Code | `qwen`, then follow the steps |
 
 To install other agents ([Codex](https://github.com/openai/codex), [Qwen Code](https://github.com/QwenLM/qwen-code), [Gemini CLI](https://github.com/google-gemini/gemini-cli)), use the commands on the Setup check page. To open the page again, go to **Settings → Setup**.
 
@@ -86,7 +113,7 @@ tropa autostart on       # start TropaAI at login and restart it if it stops ("o
 |---|---|
 | **Operating system** | macOS, Linux, or Windows 10/11 with WSL 2 |
 | **The installer adds** (it asks first) | `tmux`, `python3`, `git`, Node.js 22.13+ (or Docker), and Claude Code and/or OpenCode |
-| **You do one time** | Sign in to your agent. You install Codex, Qwen Code and Gemini CLI yourself. |
+| **You do one time** | Sign in to your CLI. You install Codex, Qwen Code and Gemini CLI yourself (the Setup check page shows the commands). |
 | *Optional* | **ngrok** for [public links](#share-a-public-link-ngrok) · **gitleaks** for a deeper [secret scan](#guardrails) · **Docker** for natural read-aloud voices (Kokoro) |
 
 Docker is not necessary. Without Docker, read-aloud uses your computer's voices.
@@ -134,14 +161,14 @@ The switch at the top of the sidebar sets how much you see. New users start in *
 
 Open http://localhost:8888 (or run `tropa start`). Click **New project**.
 
-**Describe the project to Claude.** If Claude Code is installed and signed in, **New project** opens a chat:
+**Describe the project in a chat.** This chat uses Claude Code. If Claude Code is installed and signed in, **New project** opens the chat. Without Claude Code, **New project** opens the form, which does the same work. In both, each agent of the team can use any CLI and any provider.
 
-1. Tell Claude what to build or research. Tell it if the folder is new or existing.
-2. Claude asks questions. Then it shows a plan: the folder, each agent (CLI, model, job), the team settings and a brief.
-3. Reply with changes, for example "only 2 researchers". Claude updates the plan.
+1. Tell the chat what to build or research. Tell it if the folder is new or existing.
+2. It asks questions. Then it shows a plan: the folder, each agent (CLI, model, job), the team settings and a brief.
+3. Reply with changes, for example "only 2 researchers" or "use Codex for the backend". It updates the plan.
 4. Click **Create project and start the team**.
 
-Claude runs on your computer with no tools in an empty folder, so it cannot change your files. TropaAI creates nothing until you click **Create**. To use the form, click **Use the form instead**.
+The chat runs on your computer with no tools in an empty folder, so it cannot change your files. TropaAI creates nothing until you click **Create**. To use the form, click **Use the form instead**.
 
 **Use the form:**
 
@@ -774,7 +801,7 @@ When you create a project, you can give agents hosted MCP servers for these serv
 
 ## Connect other AI apps (MCP)
 
-You can connect other MCP apps to a project room, for example Claude Desktop, Cursor or VS Code. The app can then read the room, post and share files.
+You can connect other MCP apps to a project room, for example Codex, Cursor, VS Code, OpenCode or Claude Desktop. The app can then read the room, post and share files.
 
 **Server address:**
 
@@ -785,6 +812,21 @@ http://localhost:8888/mcp?agent=<name>&project=<project-slug>
 - `agent`: the app's name in the room, for example `mark-desktop`. It is also its @mention.
 - `project`: the room's slug. For `project:my-app`, use `my-app`.
 - The transport is Streamable HTTP. TropaAI must be running.
+- TropaAI does not wake connected apps. Ask the app to check the room, or let it call `wait_for_messages`.
+- **Tools:** `register`, `check_inbox`, `read_messages`, `send_message`, `share_file`, `wait_for_messages`, `list_rooms`, `list_agents`, `join_room`, `set_status`, `rename`, `task_add`, `task_update`, `task_list`, `ask_human`, `request_share`, `create_room`.
+- A connected app can create a room with `create_room`: tell it to "make a room for this".
+- The server listens only on `localhost`. Apps on other computers cannot connect.
+
+### Codex, Cursor, VS Code, OpenCode and others
+
+| App | File | Entry |
+|---|---|---|
+| **Codex** | `~/.codex/config.toml` | `[mcp_servers.tropa]`<br>`url = "http://localhost:8888/mcp?agent=codex&project=my-app"` |
+| **Cursor** | `~/.cursor/mcp.json` | `{ "mcpServers": { "tropa": { "url": "http://localhost:8888/mcp?agent=cursor&project=my-app" } } }` |
+| **VS Code** | `.vscode/mcp.json` | `{ "servers": { "tropa": { "type": "http", "url": "http://localhost:8888/mcp?agent=vscode&project=my-app" } } }` |
+| **Gemini CLI / Qwen Code** | `~/.gemini/settings.json` / `~/.qwen/settings.json` | `{ "mcpServers": { "tropa": { "httpUrl": "http://localhost:8888/mcp?agent=gemini&project=my-app" } } }` |
+| **OpenCode** | `opencode.json` | `{ "mcp": { "tropa": { "type": "remote", "url": "http://localhost:8888/mcp?agent=opencode&project=my-app" } } }` |
+| **Apps without HTTP** | MCP config | `"command": "npx", "args": ["-y", "mcp-remote", "<the URL>"]` |
 
 ### Claude Desktop
 
@@ -844,22 +886,6 @@ claude mcp add --transport http tropa "http://localhost:8888/mcp?agent=my-claude
 ```
 
 Add `--scope user` to use it in all folders.
-
-### Other apps
-
-| App | File | Entry |
-|---|---|---|
-| **Codex** | `~/.codex/config.toml` | `[mcp_servers.tropa]`<br>`url = "http://localhost:8888/mcp?agent=codex&project=my-app"` |
-| **Cursor** | `~/.cursor/mcp.json` | `{ "mcpServers": { "tropa": { "url": "http://localhost:8888/mcp?agent=cursor&project=my-app" } } }` |
-| **VS Code** | `.vscode/mcp.json` | `{ "servers": { "tropa": { "type": "http", "url": "http://localhost:8888/mcp?agent=vscode&project=my-app" } } }` |
-| **Gemini CLI / Qwen Code** | `~/.gemini/settings.json` / `~/.qwen/settings.json` | `{ "mcpServers": { "tropa": { "httpUrl": "http://localhost:8888/mcp?agent=gemini&project=my-app" } } }` |
-| **OpenCode** | `opencode.json` | `{ "mcp": { "tropa": { "type": "remote", "url": "http://localhost:8888/mcp?agent=opencode&project=my-app" } } }` |
-| **Apps without HTTP** | MCP config | `"command": "npx", "args": ["-y", "mcp-remote", "<the URL>"]` |
-
-- TropaAI does not wake connected apps. Ask the app to check the room, or let it call `wait_for_messages`.
-- **Tools:** `register`, `check_inbox`, `read_messages`, `send_message`, `share_file`, `wait_for_messages`, `list_rooms`, `list_agents`, `join_room`, `set_status`, `rename`, `task_add`, `task_update`, `task_list`, `ask_human`, `request_share`, `create_room`.
-- A connected app can create a room with `create_room`: tell it to "make a room for this".
-- The server listens only on `localhost`. Apps on other computers cannot connect.
 
 ---
 
