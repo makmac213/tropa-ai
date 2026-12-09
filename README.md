@@ -617,6 +617,8 @@ Agents can use models on your computer through [Ollama](https://ollama.com). The
 
 Install it with `npm install -g @google/gemini-cli`. Then select **Gemini** as an agent's CLI.
 
+Google replaced Gemini CLI with [Antigravity CLI](#antigravity-cli). Gemini CLI agents continue to work. For new agents, use Antigravity CLI.
+
 - **Sign-in:** without a key, the agent uses your Google sign-in (free, with lower limits). With a Gemini API key, Google bills the key's project.
 - **Models:** `auto`, `pro`, `flash`, `flash-lite`, and the IDs that your key can use.
 - **Trust:** Gemini CLI ignores a folder's settings until you trust the folder. **Pre-trust the project** in New project does this for you.
@@ -634,12 +636,12 @@ Antigravity CLI (`agy`) is the Google agent CLI that replaces Gemini CLI. Instal
 
 ### API keys
 
-You set OpenRouter and Gemini keys in the browser, not in a file.
+You set OpenRouter and Gemini keys in the browser, not in a file. One Gemini key is for Gemini CLI agents and Antigravity CLI agents.
 
 - **Global key:** **Settings → API keys**. All projects use it.
 - **Project key:** **Keys** in the project's Team view. Use it for separate billing or rate limits. **Restart N** restarts the agents that use the key.
 
-An agent gets the first key that it finds in this sequence: the project key, the environment variable (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`), the global key, then (for Gemini) your Google sign-in.
+An agent gets the first key that it finds in this sequence: the project key, the environment variable (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`), the global key, then (for Gemini CLI and Antigravity CLI) your Google sign-in.
 
 TropaAI keeps the keys in `~/.config/tropa/`, outside all project folders, readable only by you. It checks each key with the provider before it saves it. The chat server does not keep or log keys. Agents get the key as an environment variable.
 
@@ -1092,6 +1094,8 @@ First, run **`tropa doctor`** in the project folder. It shows a fix for each pro
 | **Docs** is empty | Run `tropa update` in the project folder. |
 | An agent cannot reach the chat | Run `tropa doctor` and restart the agent. For Codex, update it (`npm i -g @openai/codex`). |
 | A CLI asks you to trust the folder | Accept it one time in tmux, or select **Pre-trust** in New project. |
+| An Antigravity CLI agent shows "Select login method", a color scheme or the terms of service | `agy` is not set up on this computer. Run `agy` one time in a terminal, do the steps, then restart the agent. |
+| An Antigravity CLI agent lists no models | `agy models` shows models only after you sign in. Sign in with `agy`, or type the model ID. |
 | "older AI-IRC" warning | An old server uses that port. Run `docker rm -f ai-irc && tropa server up -p PORT`, or use a different port. |
 
 ---
