@@ -598,7 +598,7 @@
     loadUsageAgents();
     api('/host').then((h) => { state.host = h; if (state.view === 'team' && !$('#team').hidden && !state.team[state.current]?.watching) renderTeam(); }).catch(() => {});
     const s = await api('/state');
-    state.human = s.human; state.humanSet = !!s.human_set;
+    state.human = s.human; state.humanSet = !!s.human_set; state.streamCode = s.stream_code !== false;
     if (!state.mode) setMode(s.rooms.some((r) => String(r.id).startsWith('project:')) ? 'advanced' : 'simple', true, false);
     if (!$('#myName').value) $('#myName').value = localGet('airc.name') || s.human;
     const prevUnread = Object.fromEntries(state.rooms.map((r) => [r.id, r.unread_live]));
@@ -766,6 +766,7 @@
         if ($('#projDlg').open) renderNpKeys();
         if (state.view === 'team' && !$('#team').hidden && !state.team[state.current]?.watching) renderTeam();
       }
+      else if (e.type === 'stream_code') { state.streamCode = e.on !== false; const sc = $('#streamCode'); if (sc) sc.checked = state.streamCode; if (state.view === 'team') { renderTeamBar(); renderTeam(); } }
       else if (e.type === 'wake_settings') { const t = state.team[e.room_id]; if (t) { const was = t.settings?.lead; t.settings = e.settings; if (e.room_id === state.current) { renderRoomNote(); if (state.view === 'team') { if (was !== e.settings.lead) renderTeam(); else renderTeamBar(); } if (was !== e.settings.lead) { rsLast = ''; renderSidebar(); renderMessages({ stick: false }); } } } }
       else if (e.type === 'message_deleted') { for (const [k, arr] of state.messages) state.messages.set(k, arr.filter((m) => m.id !== e.id)); renderMessages({ stick: false }); }
     };
@@ -1124,7 +1125,7 @@
       voices.filter((v) => !NOVELTY.test(v.name)).map((v) => `<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)}${v.localService ? '' : ', online'})</option>`).join('');
     mv.value = voices.some((v) => v.name === tts.mVoice) ? tts.mVoice : '';
   }
-  function openSettings() { renderOr(); api('/host').then((h) => { state.host = h; renderOr(); }).catch(() => {}); renderTtsSettings(); $('#notifySound').checked = localGet('airc.notifySound') !== 'off'; document.querySelectorAll('input[name="layout"]').forEach((r) => { r.checked = r.value === (localGet('airc.layout') === 'classic' ? 'classic' : 'quiet'); }); const pv = localGet('airc.palette') || 'moss'; document.querySelectorAll('input[name="palette"]').forEach((r) => { r.checked = r.value === pv; }); renderPalNote(); $('#settingsDlg').showModal(); ttsInit(); waitForVoices().then(() => renderTtsSettings()); }
+  function openSettings() { renderOr(); api('/host').then((h) => { state.host = h; renderOr(); }).catch(() => {}); renderTtsSettings(); $('#notifySound').checked = localGet('airc.notifySound') !== 'off'; $('#streamCode').checked = state.streamCode !== false; document.querySelectorAll('input[name="layout"]').forEach((r) => { r.checked = r.value === (localGet('airc.layout') === 'classic' ? 'classic' : 'quiet'); }); const pv = localGet('airc.palette') || 'moss'; document.querySelectorAll('input[name="palette"]').forEach((r) => { r.checked = r.value === pv; }); renderPalNote(); $('#settingsDlg').showModal(); ttsInit(); waitForVoices().then(() => renderTtsSettings()); }
   try { window.speechSynthesis?.addEventListener?.('voiceschanged', () => { if ($('#settingsDlg')?.open) renderTtsSettings(); }); } catch {}
 
   function readCommand(arg) {
@@ -1215,7 +1216,38 @@
         <button class="tbtn" data-approve="${esc(name)}" data-act="yes">Approve</button>
         <button class="tbtn" data-approve="${esc(name)}" data-act="always" title="Yes, and do not ask again this session">Always</button>
         <button class="tbtn warn" data-approve="${esc(name)}" data-act="no">Deny</button></div>` : ''}
-      <pre class="screen">${esc(p.text || '(no screen yet)')}</pre>${termBar(name, t)}</div>`;
+      <pre class="screen">${esc(p.text || '(no screen yet)')}</pre>${liveCodeHtml(t, name)}${termBar(name, t)}</div>`;
+  }
+  // Live code: the file this agent is changing, read on this computer by the room watcher (no tokens). Settings → Agents
+  // turns it on or off for every project; a project can choose for itself in its team settings.
+  function streamOn(t) { const v = t?.settings?.stream_code; return v === 'on' ? true : v === 'off' ? false : state.streamCode !== false; }
+  function liveCodeHtml(t, name) {
+    if (!streamOn(t) || !(t.caps || []).includes('live_code')) return '';
+    const c = t.panes?.[name]?.code;
+    return `<div class="livecode" data-sig="${esc(liveSig(t, name))}">${liveCodeInner(c)}</div>`;
+  }
+  const liveSig = (t, name) => `${streamOn(t) && (t.caps || []).includes('live_code')}|${t.panes?.[name]?.code?.at || 0}`;
+  function liveCodeInner(c) {
+    if (!c) return '<div class="lc-h"><b>Live code</b><span class="mut">The file this agent changes shows here.</span></div>';
+    const marks = new Set(c.marks || []);
+    const rows = (c.lines || []).map((l, i) => `<div class="ln${marks.has(i) ? ' add' : ''}"><span class="g">${c.start + i}</span><span class="m">${marks.has(i) ? '+' : ''}</span><span class="t">${esc(l) || ' '}</span></div>`).join('');
+    const chips = (c.files || []).map((f) => `<span class="chip${f.path === c.file ? ' on' : ''}" title="${esc(f.path)}">${esc(f.path.split('/').pop())} <span class="a">+${f.add}</span>${f.del ? ` <span class="d">−${f.del}</span>` : ''}${f.new ? ' <span class="mut">new</span>' : ''}</span>`).join('');
+    return `<div class="lc-h"><b>Live code</b><code class="lc-f" title="${esc(c.file)}">${esc(c.file)}</code><span class="sp"></span><span class="lc-n"><span class="a">+${c.add}</span>${c.del ? ` <span class="d">−${c.del}</span>` : ''}</span><span class="lc-ago" data-at="${c.at}">${lcAgo(c.at)}</span></div>`
+      + `<div class="lc-code">${rows}</div>${chips ? `<div class="lc-files">${chips}</div>` : ''}`;
+  }
+  function lcAgo(at) { const sec = Math.max(0, Math.round((Date.now() - at) / 1000)); return sec < 10 ? 'changed just now' : sec < 60 ? `changed ${sec} s ago` : `changed ${agoShort(at)} ago`; }
+  function scrollLive(root) {   // the changed lines in view
+    (root?.matches?.('.livecode') ? [root] : root?.querySelectorAll?.('.livecode') || []).forEach((el) => {
+      const box = el.querySelector('.lc-code'), add = box?.querySelector('.ln.add');
+      if (box && add) box.scrollTop = Math.max(0, add.offsetTop - box.offsetTop - 24);
+    });
+  }
+  function syncLiveCode(card, name, t) {
+    const el = card.querySelector('.livecode');
+    if ((el?.dataset.sig || '') === (streamOn(t) && (t.caps || []).includes('live_code') ? liveSig(t, name) : '')) return;
+    const html = liveCodeHtml(t, name);
+    if (el) el.outerHTML = html; else card.querySelector('pre.screen')?.insertAdjacentHTML('afterend', html);
+    scrollLive(card);
   }
   // type into the agent's terminal: answer a menu or question its CLI is showing (the watcher sends it with tmux send-keys)
   const TERM_KEYS = [['Up', '↑', 'Up arrow'], ['Down', '↓', 'Down arrow'], ['Enter', '⏎', 'Enter'], ['Escape', 'Esc', 'Escape'], ['Tab', 'Tab', 'Tab'],
@@ -1418,10 +1450,11 @@
       if (el.textContent !== sub) el.textContent = sub;
     }
     const name = graphSelected(t), p = t.panes?.[name], card = side.querySelector('[data-card]');
-    if (!card || card.dataset.card !== name || !p || !card.classList.contains('s-' + p.state) || card.dataset.lim !== (p.limit?.kind || '')) { keepTermFocus(() => { side.innerHTML = cardHtml(name, t); }); const pre = side.querySelector('pre.screen'); if (pre) pre.scrollTop = pre.scrollHeight; return; }
+    if (!card || card.dataset.card !== name || !p || !card.classList.contains('s-' + p.state) || card.dataset.lim !== (p.limit?.kind || '')) { keepTermFocus(() => { side.innerHTML = cardHtml(name, t); }); const pre = side.querySelector('pre.screen'); if (pre) pre.scrollTop = pre.scrollHeight; scrollLive(side); return; }
     const pre = card.querySelector('pre.screen'); const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 24;
     if (pre.textContent !== p.text) { pre.textContent = p.text || '(no screen yet)'; if (stick) pre.scrollTop = pre.scrollHeight; }
     const ago = card.querySelector('.ago'); ago.dataset.ago = p.changed_at || 0; ago.textContent = agoText(p.changed_at);
+    syncLiveCode(card, name, t);
   }
 
   function renderTeamBar() {
@@ -1477,6 +1510,8 @@
           ${row('Auto-heal', sel('auto_heal', [['true', 'on'], ['false', 'off']], String(s.auto_heal ?? true)), 'Holds wakes for agents at their limit. Nudges, then restarts, agents on quiet cards. Wakes the lead in a quiet room. Interrupts steps stuck for 30 min.')}
           ${row('Compact sessions', sel('auto_compact', [['true', 'on'], ['false', 'off']], String(s.auto_compact ?? true)), "Shrinks a long session (its CLI's /compact or /compress) after a card or when idle; the lead is only asked")}
           ${(s.auto_compact ?? true) ? `${row('…past', `<span><input type="number" min="20" max="2000" step="10" data-set="compact_at_k" value="${esc(s.compact_at_k ?? 150)}"> k tokens</span>`)}${row('…or idle', `<span><input type="number" min="2" max="240" data-set="compact_idle_min" value="${esc(s.compact_idle_min ?? 10)}"> min</span>`)}` : ''}</div>
+        <div class="ts-sec"><div class="ts-h">What you see</div>
+          ${row('Stream code changes', sel('stream_code', [['', `as in Settings (${state.streamCode !== false ? 'on' : 'off'})`], ['on', 'on'], ['off', 'off']], s.stream_code || ''), 'Shows the file each agent changes under its screen. Uses no tokens. Secret files (.env, keys) are never shown.')}</div>
         <div class="ts-sec"><div class="ts-h">This project</div>
           <div class="ts-links"><button type="button" class="linkbtn" data-projkeys>API keys</button><button type="button" class="linkbtn" data-fixteam title="Restart whatever stopped: the room watcher and any agent that crashed (they resume their conversation). Starts the team if it is not running.">Fix the team</button></div>
           <div class="mut" style="font-size:12px">${t.watching ? `Running in tmux session <code>${esc(t.tmux_session || '')}</code>` : 'The room watcher is offline'}</div></div>
@@ -1510,6 +1545,7 @@
           : helperOff('the team cannot be started from here yet')}`}</div>`);
     renderTeamBar(); renderAttention();
     el.querySelectorAll('pre.screen').forEach((pre) => { pre.scrollTop = pre.scrollHeight; });
+    scrollLive(el);
   }
   // Fix the team (Simple's Your team, Advanced's team bar): the host helper restarts what died, or starts the team
   document.addEventListener('click', async (e) => {
@@ -1564,15 +1600,17 @@
         keepTermFocus(() => { card.outerHTML = cardHtml(n, t); });
         const np = document.querySelector(`#team [data-card="${CSS.escape(n)}"] pre.screen`);
         if (np) np.scrollTop = stick ? np.scrollHeight : top;
+        scrollLive(np?.parentElement);
         continue;
       }
       const pre = card.querySelector('pre.screen');
       const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 24;
       if (pre.textContent !== p.text) { pre.textContent = p.text || '(no screen yet)'; if (stick) pre.scrollTop = pre.scrollHeight; }
       const ago = card.querySelector('.ago'); ago.dataset.ago = p.changed_at || 0; ago.textContent = agoText(p.changed_at);
+      syncLiveCode(card, n, t);
     }
   }
-  setInterval(() => { document.querySelectorAll('#team .ago').forEach((e) => { e.textContent = agoText(Number(e.dataset.ago)); }); }, 5000);
+  setInterval(() => { document.querySelectorAll('#team .ago').forEach((e) => { e.textContent = agoText(Number(e.dataset.ago)); }); document.querySelectorAll('#team .lc-ago').forEach((e) => { e.textContent = lcAgo(Number(e.dataset.at)); }); }, 5000);
   setInterval(() => {   // agents drift into "inactive" with no screen change: refresh the filtered view
     const t = state.team[state.current];
     if (!state.hideInactive || !t || $('#team').hidden) return;
@@ -2800,7 +2838,7 @@
     ['[data-approve]', async (ap, e) => { ap.disabled = true; try { await api(`/rooms/${encodeURIComponent(state.current)}/approve`, { method: 'POST', body: { agent: ap.dataset.approve, action: ap.dataset.act } }); } catch (err) { alertInline(err.message); ap.disabled = false; } }],
     ['[data-unpend]', (up, e) => { state.pending = state.pending.filter((p) => p.key !== up.dataset.unpend); renderPending(); return; }],
     ['[data-layout]', (lay, e) => { state.teamLayout = lay.dataset.layout; localSet('airc.teamLayout', state.teamLayout); renderTeam(); }],
-    ['[data-node]', (node, e) => { state.graphSel = node.dataset.node; const t = state.team[state.current]; $('#graph').innerHTML = graphSvg(t); $('#graphSide').innerHTML = cardHtml(state.graphSel, t); const pre = $('#graphSide pre.screen'); if (pre) pre.scrollTop = pre.scrollHeight; return; }],
+    ['[data-node]', (node, e) => { state.graphSel = node.dataset.node; const t = state.team[state.current]; $('#graph').innerHTML = graphSvg(t); $('#graphSide').innerHTML = cardHtml(state.graphSel, t); const pre = $('#graphSide pre.screen'); if (pre) pre.scrollTop = pre.scrollHeight; scrollLive($('#graphSide')); return; }],
     ['[data-setwake]', (sw, e) => { patchWake({ wake: sw.dataset.setwake }); }],
     ['[data-setapprove]', (sa2, e) => {
         const on = sa2.dataset.setapprove === 'on';
@@ -3021,6 +3059,10 @@
   $('#settingsBtn').innerHTML = HICON.gear;
   $('#attachBtn').innerHTML = HICON.clip;
   $('#settingsBtn').addEventListener('click', openSettings);
+  $('#streamCode').addEventListener('change', async (e) => {
+    try { const r = await api('/settings/stream-code', { method: 'POST', body: { on: e.target.checked } }); state.streamCode = r.on; }
+    catch (err) { e.target.checked = state.streamCode !== false; alertInline(err.message); }
+  });
   $('#notifySound').addEventListener('change', (e) => { localSet('airc.notifySound', e.target.checked ? 'on' : 'off'); if (e.target.checked) chime(); });
   $('#settingsDlg').addEventListener('change', async (e) => {
     const t = e.target;

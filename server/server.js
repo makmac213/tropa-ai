@@ -296,6 +296,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS deleted_projects (slug TEXT PRIMARY KEY, del
 // settings chosen in the chat that outlive restarts (the human's name: what the team calls you)
 db.exec(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 const appSetting = { get: db.prepare('SELECT value FROM app_settings WHERE key = ?'), set: db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value') };
+// Settings → Agents → Stream code changes: on unless turned off. A project can choose for itself (team setting stream_code).
+const streamCodeAll = () => appSetting.get.get('stream_code')?.value !== 'off';
+const streamCodeFor = (roomId) => { const v = wakeSettings(roomId).stream_code; return v === 'on' ? true : v === 'off' ? false : streamCodeAll(); };
 // Requests that wait for the human (a new teammate, a new room, a removal, a public link) outlive a restart:
 // the card in the room keeps working and its number stays the same. One table, one row per request.
 db.exec(`CREATE TABLE IF NOT EXISTS requests (kind TEXT NOT NULL, id INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL,
@@ -771,9 +774,16 @@ const wrap = (fn) => async (req, res) => {
 };
 api.get('/state', wrap(() => ({
   human: HUMAN_NAME, human_set: !!appSetting.get.get('human'),
+  stream_code: streamCodeAll(),
   rooms: q.listRooms.all(),
   agents: q.listAgents.all().map(agentView),
 })));
+api.post('/settings/stream-code', wrap((req) => {   // Settings → Agents → Stream code changes (every project that does not choose for itself)
+  const on = req.body?.on === true || req.body?.on === 'true';
+  appSetting.set.run('stream_code', on ? 'on' : 'off');
+  broadcast({ type: 'stream_code', on });
+  return { ok: true, on };
+}));
 api.get('/rooms', wrap(() => q.listRooms.all()));
 api.post('/rooms', wrap((req) => {
   const roomId = normalizeRoomId(req.body.project || req.body.room);
@@ -1055,6 +1065,10 @@ function cleanWake(patch) {
   if ('paused_agents' in patch) {
     const p = patch.paused_agents && typeof patch.paused_agents === 'object' ? patch.paused_agents : {};
     out.paused_agents = Object.fromEntries(Object.entries(p).slice(0, 100).map(([k, v]) => [cleanName(k), { since: Math.floor(Number(v?.since) || Date.now()), why: String(v?.why || '').slice(0, 120) }]).filter(([k]) => k));
+  }
+  if ('stream_code' in patch) {
+    if (!['', 'on', 'off'].includes(patch.stream_code)) throw new UserError('stream_code must be "", "on" or "off"');
+    out.stream_code = patch.stream_code;
   }
   if ('auto_heal' in patch) out.auto_heal = patch.auto_heal === true || patch.auto_heal === 'true';
   if ('auto_compact' in patch) out.auto_compact = patch.auto_compact === true || patch.auto_compact === 'true';
@@ -1632,9 +1646,20 @@ api.post('/watch/poll', wrap(async (req, res) => {
   // events name agents by their (new) name; until a rename reaches the machine its window still has the old one
   const back = new Map(Object.values(w.renames || {}).map((r) => [r.new.toLowerCase(), r.old]));
   const events = w.queue.splice(0).map((ev) => (ev.type !== 'rename_agent' && ev.agent && back.has(String(ev.agent).toLowerCase()) ? { ...ev, agent: back.get(String(ev.agent).toLowerCase()) } : ev));
-  return { events, settings: wakeSettings(roomId), human: HUMAN_NAME, contexts: teamContexts(roomId, w.agents),
+  return { events, settings: wakeSettings(roomId), stream_code: streamCodeFor(roomId), human: HUMAN_NAME, contexts: teamContexts(roomId, w.agents),
     files: qa.pendingSync.all(roomId).map(attView), uploads: qa.pendingUpload.all(roomId).map(attView) };
 }));
+// Live code (the watcher's live_code.py): the file an agent changed, the lines around the change, and the files it changed.
+// The watcher leaves out secret files and hides lines that look like secrets; this only bounds the sizes.
+function cleanCode(c) {
+  if (!c || typeof c !== 'object' || !c.file) return null;
+  const n = (v, hi = 1e9) => Math.min(Math.max(Math.floor(Number(v) || 0), 0), hi);
+  const lines = (Array.isArray(c.lines) ? c.lines : []).slice(0, 60).map((l) => String(l).slice(0, 300));
+  return { file: String(c.file).slice(0, 300), at: n(c.at, 1e15) || Date.now(), start: n(c.start) || 1, total: n(c.total), new: c.new === true,
+    lines, marks: (Array.isArray(c.marks) ? c.marks : []).map((m) => n(m, 60)).filter((m) => m < lines.length).slice(0, 60),
+    add: n(c.add), del: n(c.del),
+    files: (Array.isArray(c.files) ? c.files : []).slice(0, 8).filter((f) => f && f.path).map((f) => ({ path: String(f.path).slice(0, 300), add: n(f.add), del: n(f.del), new: f.new === true, at: n(f.at, 1e15) })) };
+}
 api.post('/watch/panes', wrap((req) => {
   const roomId = normalizeRoomId(req.body.room);
   const w = watcherRecord(roomId);
@@ -1650,7 +1675,8 @@ api.post('/watch/panes', wrap((req) => {
       prompt: String(p.prompt || '').slice(0, 300), changed_at: Number(p.changed_at) || Date.now(), at: Date.now(),
       // out of credits / usage limit / rate-limited, read off the agent's screen by the watcher
       limit: p.limit && ['credits', 'limit', 'rate'].includes(p.limit.kind)
-        ? { kind: p.limit.kind, text: String(p.limit.text || '').slice(0, 200), resets: String(p.limit.resets || '').slice(0, 60) } : null };
+        ? { kind: p.limit.kind, text: String(p.limit.text || '').slice(0, 200), resets: String(p.limit.resets || '').slice(0, 60) } : null,
+      code: 'code' in p ? cleanCode(p.code) : (w.panes[n]?.code || null) };
     let now = screenLimit(w, n);
     const paused = pausedOf(roomId, n), seen = w.resumedOn?.[n.toLowerCase()];
     if (seen !== undefined) { if (w.panes[n].text === seen) { w.panes[n].limit = null; now = null; } else delete w.resumedOn[n.toLowerCase()]; }

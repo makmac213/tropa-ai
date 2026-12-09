@@ -1157,6 +1157,25 @@
   .grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .grid.cols-1 pre.screen, .graph-side pre.screen { height: 440px; }
+  .card .livecode { border-top: 1px solid var(--line); background: var(--code); font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .livecode .lc-h { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: var(--panel2); font-size: 12px; min-width: 0; }
+  .livecode .lc-h b { font: 600 10.5px/1 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); flex: none; }
+  .livecode .lc-h .mut { font: 12px system-ui, sans-serif; }
+  .livecode .lc-f { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--text); background: none; padding: 0; }
+  .livecode .lc-h .sp { flex: 1; }
+  .livecode .lc-n, .livecode .lc-ago { flex: none; color: var(--muted); font: 11.5px system-ui, sans-serif; }
+  .livecode .a { color: var(--ok); } .livecode .d { color: var(--danger); }
+  .livecode .lc-code { max-height: 200px; overflow: auto; padding: 4px 0; }
+  .livecode .ln { display: grid; grid-template-columns: 4ch 1.6ch 1fr; white-space: pre; color: var(--text); }
+  .livecode .ln .g { color: var(--muted); text-align: right; padding-right: 6px; opacity: .7; user-select: none; }
+  .livecode .ln .m { color: var(--ok); user-select: none; }
+  .livecode .ln.add { background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .livecode .lc-files { display: flex; gap: 6px; padding: 6px 10px; overflow-x: auto; border-top: 1px solid var(--line); font: 11.5px system-ui, sans-serif; }
+  .livecode .chip { white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; color: var(--text); background: var(--panel2); }
+  .livecode .chip.on { border-color: var(--accent); background: var(--accent-weak); }
+  .grid.cols-1 .livecode .lc-code, .graph-side .livecode .lc-code { max-height: 320px; }
+  .card:has(.livecode .lc-code) pre.screen { height: 190px; }
+  .grid.cols-1 .card:has(.livecode .lc-code) pre.screen, .graph-side .card:has(.livecode .lc-code) pre.screen { height: 260px; }
   /* graph: the team map */
   .graphwrap { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; align-items: start; }
   .graph { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
