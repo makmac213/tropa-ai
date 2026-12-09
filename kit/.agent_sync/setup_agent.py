@@ -8,14 +8,15 @@
   setup_agent.py remove NAME        stop NAME's tmux window, move agents/NAME/ to agents/.removed/, update TEAM.md
   setup_agent.py rename OLD NEW     rename an agent: its folder, agent.json, lead setting, @mentions in the team's
                                     instructions, TEAM.md and every config; restarts it (resuming its session) if it was running
-TOOL: claude | opencode | qwen | codex | gemini
+TOOL: claude | opencode | qwen | codex | gemini | agy
 """
 import glob, json, os, re, subprocess, sys
 import config
 import ollama_local
 import agent_opts
 
-PROVIDERS = {"claude": "Claude Code", "opencode": "OpenCode", "qwen": "Qwen Code", "codex": "Codex", "gemini": "Gemini CLI"}
+PROVIDERS = {"claude": "Claude Code", "opencode": "OpenCode", "qwen": "Qwen Code", "codex": "Codex", "gemini": "Gemini CLI",
+             "agy": "Antigravity CLI"}
 
 
 def dump(path, data):
@@ -131,6 +132,15 @@ def gemini_key(cfg):
         return False
 
 
+def agy_settings(cfg, a):
+    """This agent's Antigravity CLI settings for one session (start_agent.sh: agy --settings FILE).
+    The tropa tools run without a prompt; with a Gemini API key, the key is the sign-in."""
+    cmd = lambda rules: [f"command({m.group(1)})" for m in (re.fullmatch(r"Bash\((.+?)(?::\*)?\)", r) for r in rules) if m]
+    allow = ["mcp(tropa/*)"] + (cmd(GIT_ALLOW) if cfg.get("git_workflow", "worktrees") != "off" else [])
+    perms = {"allow": allow, **({"deny": cmd(GUARD_DENY)} if guardrails_on(cfg) else {})}
+    return {**({"modelProvider": "gemini"} if gemini_key(cfg) else {}), "permissions": perms}
+
+
 def openrouter_model(a):
     """'qwen/qwen3-coder' for an agent whose model is 'openrouter/qwen/qwen3-coder', else ''."""
     m = str(a.get("model") or "")
@@ -198,7 +208,7 @@ def ensure_lead(cfg):
         write_team(config.load())
         return names[0], f"@{names[0]} leads the team now (it had no lead)", ""
     import shutil
-    tool = next((t for t in ("claude", "codex", "opencode", "qwen", "gemini") if shutil.which(t)), "claude")
+    tool = next((t for t in ("claude", "codex", "opencode", "qwen", "gemini", "agy") if shutil.which(t)), "claude")
     t = lead_template(cfg)
     human = cfg.get("human") or "the human"
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", f"lead-{cfg.get('project') or 'team'}")[:40].rstrip("-.")
@@ -315,7 +325,7 @@ def tool_rules(cfg, a):
         return ""
     login = {"claude": "type `/mcp`, pick {id}, then Authenticate", "codex": "run `codex mcp login {id}`",
              "opencode": "run `opencode mcp auth {id}`", "qwen": "type `/mcp` and follow the sign-in for {id}",
-             "gemini": "type `/mcp auth {id}`"}[a["tool"]]
+             "gemini": "type `/mcp auth {id}`", "agy": "type `/mcp` and sign in to {id}"}[a["tool"]]
     lines = ["", "# Tools you can use",
              "These are optional services this project gave you, as MCP servers (named below). Their calls may ask for approval; that is expected."]
     for c, url, env in ts:
@@ -364,7 +374,7 @@ def skills_for(cfg, a):
 def link_skills(cfg, a, ws):
     """Claude Code, Qwen Code and Gemini CLI read skills from their own folders: link this agent's skills there."""
     target = {"claude": os.path.join(ws, ".claude", "skills"), "qwen": os.path.join(ws, ".qwen", "skills"),
-              "gemini": os.path.join(ws, ".gemini", "skills")}.get(a["tool"])
+              "gemini": os.path.join(ws, ".gemini", "skills"), "agy": os.path.join(ws, ".agents", "skills")}.get(a["tool"])
     if not target:
         return                                   # Codex and OpenCode read <root>/.agents/skills themselves
     base = os.path.join(cfg["root"], ".agents", "skills")
@@ -526,6 +536,17 @@ It was typed by the room watcher, not by {cfg['human']}. Read the room. If a mes
               "mcpServers": {"tropa": {"httpUrl": mcp_url, "trust": True},
                              **{c["id"]: {"httpUrl": url, **({"headers": {"Authorization": f"Bearer ${env}"}} if env else {})}
                                 for c, url, env in tools_for(cfg, a)}}})
+    elif tool == "agy":
+        # Antigravity CLI (Google's successor to Gemini CLI). It reads GEMINI.md in its folder, with @[label](path)
+        # includes, and the folder's own .agents/mcp_config.json. Permission rules live only in the global
+        # settings.json, so this session's own rules go in agy-settings.json, which start_agent.sh passes
+        # with --settings (never saved). The API key is never written here: start_agent.sh passes $GEMINI_API_KEY.
+        dump(os.path.join(ws, "GEMINI.md"), f"@[team rules]({rules})\n@[team]({team})\n@[identity]({os.path.join(ws, 'AGENT.md')})\n")
+        dump(os.path.join(ws, ".agents", "mcp_config.json"),
+             {"mcpServers": {"tropa": {"serverUrl": mcp_url},
+                             **{c["id"]: {"serverUrl": url, **({"headers": {"Authorization": f"Bearer ${{{env}}}"}} if env else {})}
+                                for c, url, env in tools_for(cfg, a)}}})
+        dump(os.path.join(ws, "agy-settings.json"), agy_settings(cfg, a))
     link_skills(cfg, a, ws)
     trust_folders(cfg, a, ws)
     if tool == "codex":
@@ -659,6 +680,19 @@ def trust_folders(cfg, a, ws):
             d = json.load(open(p)) if os.path.exists(p) else {}
             if d.get(root) != "TRUST_FOLDER":
                 d[root] = "TRUST_FOLDER"; _write_json(p, d)
+        elif tool == "agy":                         # ~/.gemini/antigravity-cli/settings.json: "trustedWorkspaces": ["/path"]
+            p = os.path.expanduser("~/.gemini/antigravity-cli/settings.json")
+            d = {}
+            if os.path.exists(p):
+                with open(p) as f:
+                    d = json.load(f)
+            have = d.get("trustedWorkspaces", []) if isinstance(d, dict) else None
+            if not isinstance(have, list):          # a file we don't understand: agy drops every setting on a bad value
+                return
+            want = [w for w in dict.fromkeys([os.path.realpath(ws), root, os.path.realpath(cfg["root"])]) if w not in have]
+            if want:
+                d["trustedWorkspaces"] = have + want; _write_json(p, d)
+                os.chmod(p, 0o600)                  # agy keeps this file private
         elif tool == "codex":                       # ~/.codex/config.toml: [projects."/path"] trust_level = "trusted"
             p = os.path.expanduser("~/.codex/config.toml")
             key = f'[projects."{root}"]'

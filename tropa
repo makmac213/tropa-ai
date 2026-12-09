@@ -17,13 +17,13 @@
 #   tropa guardrails on|off|status|scan [DIR]    secret scan on commit + safety rules for agents (on by default)
 #   tropa share PORT [--hours N] | list | stop ID   public ngrok link to a local port (optional; needs ngrok)
 #   tropa openrouter key|clear|status|models [--project NAME]   OpenRouter API key, global or for one project (or ⚙ Settings → API keys)
-#   tropa gemini key|clear|status [--project NAME]               Gemini API key for Gemini CLI agents, global or for one project
+#   tropa gemini key|clear|status [--project NAME]               Gemini API key for Gemini CLI and agy agents, global or for one project
 #   tropa claude-token set [NAME]|use NAME|list|import|clear  Claude accounts for agents (tokens from `claude setup-token`)
 #   tropa tts start|stop|status|logs        Kokoro voices for "Read aloud" (one per machine, started by server up)
 #   tropa update [DIR]                      refresh a project's kit to this tropa version
 #   tropa open [-p PORT]                    open TropaAI in the browser (and connect a new browser to it)
 #   tropa self-update                       update tropa itself
-#   tropa models [claude|codex|opencode|qwen|gemini]   models each CLI can use (incl. your accounts' versioned ids)
+#   tropa models [claude|codex|opencode|qwen|gemini|agy]   models each CLI can use (incl. your accounts' versioned ids)
 #   tropa install [BIN_DIR]                 put this copy of `tropa` on your PATH
 #   tropa help
 #

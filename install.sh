@@ -61,7 +61,7 @@ git_ok()    { clt_ok && have git && git --version >/dev/null 2>&1; }     # (with
 py_ok()     { clt_ok && have python3 && python3 -c "import sys; sys.exit(sys.version_info < tuple(map(int, '$PY_MIN'.split('.'))))" 2>/dev/null; }
 tmux_ok()   { have tmux; }
 brew_ok()   { have brew; }
-AGENT_CLIS="claude opencode codex qwen gemini"
+AGENT_CLIS="claude opencode codex qwen gemini agy"
 agent_ok()  { local c; for c in $AGENT_CLIS; do have "$c" && return 0; done; return 1; }
 agents_found() { local c out=""; for c in $AGENT_CLIS; do have "$c" && out="$out $c"; done; printf '%s' "${out# }"; }
 
@@ -86,7 +86,7 @@ check() {
     elif docker_ok; then good "Docker (runs the chat server instead of Node.js)"
     else bad "Node.js $NODE_MIN or newer: runs the chat"; need="$need node"; fi
     if agent_ok; then good "AI agent: $(agents_found)"
-    else bad "An AI agent (Claude Code, OpenCode, Codex, Qwen Code or Gemini CLI): it does the work"; need="$need agent"; fi
+    else bad "An AI agent (Claude Code, OpenCode, Codex, Qwen Code, Gemini CLI or Antigravity CLI): it does the work"; need="$need agent"; fi
 }
 needs() { case " $need " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 label() {   # plain names for the summary

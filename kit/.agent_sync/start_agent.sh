@@ -68,8 +68,8 @@ exec_agent() {
         fi ;;
     esac
     export TROPA_PROJECT="$project"   # keys.py / openrouter.py: a project's own API key wins over the global one
-    case "$tool:$model" in gemini:ollama/*|gemini:openrouter/*)
-        echo "❌ Gemini CLI only runs Google's Gemini models; '$model' needs another CLI (Claude Code, Codex, OpenCode or Qwen Code)."
+    case "$tool:$model" in gemini:ollama/*|gemini:openrouter/*|agy:ollama/*|agy:openrouter/*)
+        echo "❌ $([ "$tool" = agy ] && echo "Antigravity CLI" || echo "Gemini CLI") only runs the models of your Google account; '$model' needs another CLI (Claude Code, Codex, OpenCode or Qwen Code)."
         after_exit "$name" "$tool" 1 "$started" ;;
     esac
     # OpenRouter: model "openrouter/<author>/<slug>" (key: the project's own, $OPENROUTER_API_KEY, or the global one; see keys.py)
@@ -146,6 +146,19 @@ run_cli() {
                       echo "🔑 no Gemini API key set: using your Google sign-in (add a key in ⚙ Settings → API keys)"
                       gemini ${res[@]+"${res[@]}"} $flags --include-directories "$ROOT" --include-directories "$CODE" ${model:+-m "$model"} -i "$p"
                   fi ;;
+        agy)      # Antigravity CLI: GEMINI.md + .agents/mcp_config.json in the agent's folder. --continue picks this
+                  # folder's latest conversation; agy-settings.json holds this session's permission rules (never saved).
+                  [ "$r" = 1 ] && res=(--continue) && echo "↻ resuming the previous Antigravity CLI conversation"
+                  local akey="" aset=() adirs=(--add-dir "$ROOT")
+                  [ "$CODE" != "$ROOT" ] && adirs+=(--add-dir "$CODE")
+                  [ -f "$ws/agy-settings.json" ] && aset=(--settings "$ws/agy-settings.json")
+                  if akey=$(python3 "$HERE/keys.py" get gemini --project "$project" 2>/dev/null); then
+                      echo "🔑 Gemini API key: $(python3 "$HERE/keys.py" where gemini --project "$project")"
+                      export GEMINI_API_KEY="$akey"
+                  else
+                      echo "🔑 no Gemini API key set: using your Google sign-in (add a key in ⚙ Settings → API keys)"
+                  fi
+                  agy ${res[@]+"${res[@]}"} $flags ${aset[@]+"${aset[@]}"} "${adirs[@]}" ${model:+--model "$model"} -i "$p" ;;
         codex)    # Runs in the project root (reads the root AGENTS.md itself); identity is in AGENT.md.
                   # The tropa MCP server is passed as a -c override, so ~/.codex (and its login) is untouched.
                   local url; url="$(cfg server)/mcp?agent=$name&project=$project"

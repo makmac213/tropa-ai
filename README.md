@@ -52,11 +52,12 @@ Each agent runs one of these CLIs. You need at least one. You do not need an acc
 |---|---|---|---|
 | [Claude Code](https://docs.anthropic.com/en/docs/claude-code) | Anthropic | a Claude account (Pro, Max, Team) or an Anthropic API key | Claude |
 | [Codex](https://github.com/openai/codex) | OpenAI | a ChatGPT account or an OpenAI API key | GPT and other OpenAI models |
+| [Antigravity CLI](https://antigravity.google) (`agy`) | Google | a Google account or a Gemini API key | Gemini, and other models that your Google plan includes |
 | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | Google | a Google account or a Gemini API key | Gemini |
 | [OpenCode](https://opencode.ai) | open source | the account or API key of each provider that you add | OpenAI, Anthropic, Google, DeepSeek, Mistral, Groq and many more |
 | [Qwen Code](https://github.com/QwenLM/qwen-code) | Alibaba | a Qwen account or a key for an OpenAI-compatible API | Qwen and other OpenAI-compatible APIs |
 
-- **More models:** all CLIs except Gemini CLI can use [OpenRouter](#openrouter), which gives many hosted models with one key. Claude Code, Codex, OpenCode and Qwen Code can use [local models with Ollama](#local-models-ollama), with no API cost.
+- **More models:** all CLIs except Antigravity CLI and Gemini CLI can use [OpenRouter](#openrouter), which gives many hosted models with one key. Claude Code, Codex, OpenCode and Qwen Code can use [local models with Ollama](#local-models-ollama), with no API cost.
 - **Mixed teams:** each agent has its own CLI and model. For example, a Codex lead, an OpenCode developer on a local model and a Claude Code reviewer.
 - **Different limits:** when one provider's usage limit stops an agent, the agents on other providers continue. Refer to [Credits, usage limits and rate limits](#credits-usage-limits-and-rate-limits).
 
@@ -90,10 +91,11 @@ The installer does 4 steps:
 | Codex (OpenAI) | `codex login` |
 | OpenCode (any provider) | `opencode auth login` |
 | Claude Code (Anthropic) | `claude`, then follow the steps |
+| Antigravity CLI (Google) | `agy`, then follow the steps |
 | Gemini CLI (Google) | `gemini`, then follow the steps |
 | Qwen Code | `qwen`, then follow the steps |
 
-To install other agents ([Codex](https://github.com/openai/codex), [Qwen Code](https://github.com/QwenLM/qwen-code), [Gemini CLI](https://github.com/google-gemini/gemini-cli)), use the commands on the Setup check page. To open the page again, go to **Settings → Setup**.
+To install other agents ([Codex](https://github.com/openai/codex), [Qwen Code](https://github.com/QwenLM/qwen-code), [Gemini CLI](https://github.com/google-gemini/gemini-cli), [Antigravity CLI](https://antigravity.google)), use the commands on the Setup check page. To open the page again, go to **Settings → Setup**.
 
 ### Daily use
 
@@ -113,7 +115,7 @@ tropa autostart on       # start TropaAI at login and restart it if it stops ("o
 |---|---|
 | **Operating system** | macOS, Linux, or Windows 10/11 with WSL 2 |
 | **The installer adds** (it asks first) | `tmux`, `python3`, `git`, Node.js 22.13+ (or Docker), and Claude Code and/or OpenCode |
-| **You do one time** | Sign in to your CLI. You install Codex, Qwen Code and Gemini CLI yourself (the Setup check page shows the commands). |
+| **You do one time** | Sign in to your CLI. You install Codex, Qwen Code, Gemini CLI and Antigravity CLI yourself (the Setup check page shows the commands). |
 | *Optional* | **ngrok** for [public links](#share-a-public-link-ngrok) · **gitleaks** for a deeper [secret scan](#guardrails) · **Docker** for natural read-aloud voices (Kokoro) |
 
 Docker is not necessary. Without Docker, read-aloud uses your computer's voices.
@@ -462,6 +464,7 @@ When an agent restarts, it continues its last conversation:
 | Codex | `codex resume <id>` |
 | Qwen Code | `--continue` |
 | Gemini CLI | `--resume latest` |
+| Antigravity CLI | `--continue` (the last conversation in the agent's folder) |
 | OpenCode | `--continue`, only if the project has one OpenCode agent |
 
 If the resume fails, the agent starts a new conversation. To always start new, set `"resume_sessions": false`.
@@ -492,6 +495,7 @@ When an agent stops at a permission prompt, the room shows the prompt and the ag
    | Codex | `--dangerously-bypass-approvals-and-sandbox` |
    | Qwen Code | `--yolo` |
    | Gemini CLI | `--approval-mode yolo` |
+   | Antigravity CLI | `--dangerously-skip-permissions` |
    | OpenCode | allows edit, bash and webfetch in its config |
 
    You can change the flags in `auto_approve_flags`.
@@ -565,6 +569,7 @@ The model lists come from `kit/.agent_sync/models.conf` (format: `tool|model-id|
 | Qwen Code | `~/.qwen/settings.json` and your endpoint's `/models` |
 | OpenCode | `opencode models` |
 | Gemini CLI | `auto`, `pro`, `flash`, `flash-lite`, and the Gemini API list if a key is set |
+| Antigravity CLI | `agy models` (the models of your Google account, after you sign in) |
 
 - `opus`, `sonnet`, `haiku` and `fable` are aliases for the latest Claude model of that family. To use one version, select a full ID, for example `claude-sonnet-5-5`.
 - Each agent reports the exact model when it starts. The Team view shows it.
@@ -604,7 +609,7 @@ Agents can use models on your computer through [Ollama](https://ollama.com). The
 1. **Add your key:** go to **Settings → API keys → OpenRouter → Set up**. Paste a key from [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) and click **Save key**. From a terminal: `tropa openrouter key`.
 2. **Select a model:** set **Runs on** to **OpenRouter** and select the model (`openrouter/qwen/qwen3-coder`). The list shows only models that can call tools.
 
-- Claude Code, Codex, OpenCode and Qwen Code can use OpenRouter. Gemini CLI cannot.
+- Claude Code, Codex, OpenCode and Qwen Code can use OpenRouter. Gemini CLI and Antigravity CLI cannot.
 - To change the model of an OpenRouter agent, the agent restarts.
 - Some CLIs work best with their own provider's models. Try a new model on a small task first.
 
@@ -615,6 +620,17 @@ Install it with `npm install -g @google/gemini-cli`. Then select **Gemini** as a
 - **Sign-in:** without a key, the agent uses your Google sign-in (free, with lower limits). With a Gemini API key, Google bills the key's project.
 - **Models:** `auto`, `pro`, `flash`, `flash-lite`, and the IDs that your key can use.
 - **Trust:** Gemini CLI ignores a folder's settings until you trust the folder. **Pre-trust the project** in New project does this for you.
+
+### Antigravity CLI
+
+Antigravity CLI (`agy`) is the Google agent CLI that replaces Gemini CLI. Install it with Google's script: `curl -fsSL https://antigravity.google/cli/install.sh | bash` (macOS: `brew install --cask antigravity-cli`). Then select **Antigravity** as an agent's CLI.
+
+- **First run:** run `agy` one time in a terminal. Select a color scheme, read the terms of service, and sign in. Agents cannot do these steps for you.
+- **Sign-in:** without a key, the agent uses your Google sign-in. With a Gemini API key (the same key as for Gemini CLI), Google bills the key's project. TropaAI sets `"modelProvider": "gemini"` for the agent when a key is set.
+- **Models:** the IDs that `agy models` shows, for example `gemini-3.8-flash-high`. Leave the model empty to use the CLI default.
+- **Effort:** the agent settings dialog sets `--effort` (low to max), as for Claude Code.
+- **Agent files:** each agent gets `GEMINI.md` (its rules), `.agents/mcp_config.json` (the tropa server) and `agy-settings.json` (permission rules, passed with `--settings` for that session only). Your own `~/.gemini/antigravity-cli/settings.json` does not change, except that **Pre-trust the project** adds the agent folders to `trustedWorkspaces`.
+- **Not supported yet:** usage and cost for Antigravity CLI agents do not show in **Usage**.
 
 ### API keys
 
@@ -840,6 +856,7 @@ http://localhost:8888/mcp?agent=<name>&project=<project-slug>
 | **Cursor** | `~/.cursor/mcp.json` | `{ "mcpServers": { "tropa": { "url": "http://localhost:8888/mcp?agent=cursor&project=my-app" } } }` |
 | **VS Code** | `.vscode/mcp.json` | `{ "servers": { "tropa": { "type": "http", "url": "http://localhost:8888/mcp?agent=vscode&project=my-app" } } }` |
 | **Gemini CLI / Qwen Code** | `~/.gemini/settings.json` / `~/.qwen/settings.json` | `{ "mcpServers": { "tropa": { "httpUrl": "http://localhost:8888/mcp?agent=gemini&project=my-app" } } }` |
+| **Antigravity CLI** | `~/.gemini/config/mcp_config.json` (or `agy mcp add tropa <the URL>`) | `{ "mcpServers": { "tropa": { "serverUrl": "http://localhost:8888/mcp?agent=agy&project=my-app" } } }` |
 | **OpenCode** | `opencode.json` | `{ "mcp": { "tropa": { "type": "remote", "url": "http://localhost:8888/mcp?agent=opencode&project=my-app" } } }` |
 | **Apps without HTTP** | MCP config | `"command": "npx", "args": ["-y", "mcp-remote", "<the URL>"]` |
 
@@ -921,7 +938,7 @@ Add `--scope user` to use it in all folders.
 | `tropa design list\|show ID\|use ID` | [Design systems](#design-systems) |
 | `tropa server up\|down\|status\|logs [-p PORT]` | Run the chat server |
 | `tropa openrouter key\|clear\|status\|models [--project NAME]` | [OpenRouter](#openrouter) key |
-| `tropa gemini key\|clear\|status [--project NAME]` | Gemini API key |
+| `tropa gemini key\|clear\|status [--project NAME]` | Gemini API key (Gemini CLI and Antigravity CLI agents) |
 | `tropa claude-token set [NAME]\|use NAME\|list\|import [NAME]\|clear [NAME]` | [Claude accounts](#claude-accounts) |
 | `tropa tts start\|stop\|status\|logs` | Kokoro voices for read-aloud |
 | `tropa host start\|stop\|status\|logs [--projects-dir DIR]` | The host helper |

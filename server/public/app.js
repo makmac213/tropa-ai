@@ -1996,13 +1996,14 @@
     if (dd && !($('#dcFilter')?.value)) localSet('airc.docdir.' + state.current + '.' + dd.dataset.docdir, dd.open ? 'open' : 'closed');
   }, true);
 
+  const GOOGLE_CLIS = ['gemini', 'agy'];   // CLIs that run the models of a Google account (a Gemini API key, or Google sign-in)
   // ---------- API keys (OpenRouter, Gemini), global or per project: the host helper checks and saves them ----------
   const KEYS = {
     openrouter: { name: 'OpenRouter', env: 'OPENROUTER_API_KEY', get: 'https://openrouter.ai/settings/keys', ph: 'sk-or-v1-…',
       lead: 'One API key gives your agents hundreds of hosted models (Qwen, DeepSeek, GLM, Kimi, GPT and more). Then pick “Runs on → OpenRouter” for an agent.',
       none: 'OpenRouter models will not work' },
     gemini: { name: 'Gemini', env: 'GEMINI_API_KEY', get: 'https://aistudio.google.com/apikey', ph: 'AIza…',
-      lead: 'For agents on Gemini CLI. Without a key they use your Google sign-in (free, with lower limits); with a key, their usage is billed to that key\'s Google project.',
+      lead: 'For agents on Gemini CLI or Antigravity CLI. Without a key they use your Google sign-in (free, with lower limits); with a key, their usage is billed to that key\'s Google project.',
       none: 'agents use your Google sign-in' },
   };
   const keysInfo = () => { const h = state.host || {}; return h.keys || { openrouter: h.openrouter_info || { ready: !!h.openrouter }, gemini: {}, projects: {} }; };
@@ -2085,7 +2086,7 @@
       ? helperOff('the key cannot be saved from here')
       : proj ? keyUse(kd.prov, proj).html + (own ? '' : '. Paste a key below to give this project its own.')
       : o.ready ? `<span class="ok">✓ Connected</span> · key <code>${esc(o.masked || 'set')}</code>, ${SRC[o.source] ? SRC[o.source](kd.prov) : 'set'}${kd.prov === 'openrouter' && orModels('claude').length ? ` · <b>${orModels('claude').length}</b> models with tools` : ''}${o.error ? `<br><span class="bad">${esc(o.error)}</span>` : ''}${o.source === 'env' ? `<br><span class="mut">${k.env} takes priority over a key saved here (a project's own key still wins).</span>` : ''}`
-      : `Not set up yet${kd.prov === 'gemini' ? ': Gemini CLI agents use your Google sign-in' : ''}. Paste a key below.`;
+      : `Not set up yet${kd.prov === 'gemini' ? ': Gemini CLI and Antigravity CLI agents use your Google sign-in' : ''}. Paste a key below.`;
     $('#kdNote').innerHTML = `TropaAI checks the key with ${k.name}, then saves it on this computer in <code>~/.config/tropa/${proj ? `keys/${esc(proj)}/` : ''}${kd.prov}.key</code>, readable only by you and outside every project folder. The chat server passes it to the host helper and does not keep it. Running agents pick it up when they restart.`;
     $('#kdRemove').hidden = !(h.connected && (proj ? own : o.ready && o.source === 'file'));
     $('#kdSave').textContent = (proj ? own : o.ready && o.source !== 'env') ? 'Replace key' : 'Save key';
@@ -2132,11 +2133,11 @@
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-key-open]'); if (b) openKey(b.dataset.keyOpen, b.dataset.keyProject || ''); });
 
   // ---- a project's own keys (🔑 Keys in the Team bar) ----
-  // which of this room's agents use a provider: Gemini CLI agents, or agents on an openrouter/ model
+  // which of this room's agents use a provider: Gemini CLI and Antigravity CLI agents, or agents on an openrouter/ model
   function agentsUsing(prov, room) {
     const names = (state.team[room]?.agents || []).map((n) => n.toLowerCase());
     return state.agents.filter((a) => names.includes(a.name.toLowerCase()) && (prov === 'gemini'
-      ? TOOL_OF[String(a.provider || '').toLowerCase()] === 'gemini' : /^openrouter\//.test(a.model || ''))).map((a) => a.name);
+      ? GOOGLE_CLIS.includes(TOOL_OF[String(a.provider || '').toLowerCase()]) : /^openrouter\//.test(a.model || ''))).map((a) => a.name);
   }
   function renderProjectKeys() {
     if (!$('#pkDlg').open) return;
@@ -2904,7 +2905,7 @@
     setTimeout(() => $('#agName').select(), 0);
   }
   // ---- the agent's own settings: what its CLI offers, as switches and buttons (agent.json "options", applied on a restart) ----
-  const CLI_NAME = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', gemini: 'Gemini CLI', qwen: 'Qwen Code' };
+  const CLI_NAME = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', gemini: 'Gemini CLI', qwen: 'Qwen Code', agy: 'Antigravity CLI' };
   const EFFORT_OPTS = [['', 'Default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']];
   const agOpts = { room: '', name: '', tool: '', saved: {}, draft: {} };
   function renderAgentOpts(room, name, keep) {
@@ -2920,11 +2921,11 @@
       + row('Permission prompts', auto === 'true' ? 'Runs commands and edits without asking.' : auto === 'false' ? 'Asks before commands and edits; the question comes to the chat.' : `Same as the team: ${teamAuto ? "does not ask" : 'asks'}.`,
         seg('auto_approve', [['', 'Team'], ['false', 'Ask'], ['true', "Do not ask"]], auto))
       + row('Keep its conversation on restart', d.resume === false ? 'Starts fresh every time it restarts.' : 'Continues its conversation.', sw('resume', d.resume !== false, 'Keep its conversation on restart'));
+    if (tool === 'claude' || tool === 'agy') html += row('Effort', 'How hard it thinks. Higher is slower and uses more of your plan.', seg('effort', EFFORT_OPTS, d.effort || ''), 'wide stack');
     if (tool === 'claude') {
       const models = modelEntries('claude').filter((m) => !/^(ollama|openrouter)\//.test(m.id));
       const fb = d.fallback || '';
-      html += row('Effort', 'How hard it thinks. Higher is slower and uses more of your plan.', seg('effort', EFFORT_OPTS, d.effort || ''), 'wide stack')
-        + row('Backup model', 'Used when its model is busy or unavailable.', `<select data-aopt="fallback" aria-label="Backup model"><option value="">None</option>${[...new Set([fb, ...models.map((m) => m.id)].filter(Boolean))].map((m) => `<option value="${esc(m)}"${m === fb ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`)
+      html += row('Backup model', 'Used when its model is busy or unavailable.', `<select data-aopt="fallback" aria-label="Backup model"><option value="">None</option>${[...new Set([fb, ...models.map((m) => m.id)].filter(Boolean))].map((m) => `<option value="${esc(m)}"${m === fb ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`)
         + row('Claude in Chrome', 'Lets it use your Chrome browser. Needs the Claude in Chrome extension.', sw('chrome', d.chrome, 'Claude in Chrome'));
     }
     if (tool === 'codex') html += row('Read only', d.sandbox === 'read-only' ? "Can read the project but cannot change files." : 'Can edit files in the project.', sw('sandbox', d.sandbox === 'read-only', 'Read only'));
@@ -3145,12 +3146,12 @@
   // models offered per CLI: from the host helper (models.conf + `opencode models`), else built-in defaults
   const FALLBACK_MODELS = { claude: [{ id: 'sonnet', label: 'Sonnet · latest (alias)' }, { id: 'opus', label: 'Opus · latest (alias)' }, { id: 'haiku', label: 'Haiku · latest (alias)' }, { id: 'fable', label: 'Fable · latest (alias)' }],
     opencode: [], qwen: [{ id: 'qwen3-coder-plus', label: '' }, { id: 'qwen3-coder-flash', label: '' }], codex: [],
-    gemini: [{ id: 'auto', label: 'Auto · Gemini picks per task (alias)' }, { id: 'pro', label: 'Pro · latest (alias)' }, { id: 'flash', label: 'Flash · latest (alias)' }, { id: 'flash-lite', label: 'Flash-Lite · latest (alias)' }] };
-  const DEFAULT_MODEL = { claude: 'sonnet', opencode: '', qwen: '', codex: '', gemini: '' };
-  // the CLIs an agent can run in (order = dropdown order); Gemini CLI only talks to Google's API (no Ollama / OpenRouter)
-  const CLI_LIST = ['claude', 'codex', 'opencode', 'qwen', 'gemini'];
-  const CLI_LABEL = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', qwen: 'Qwen', gemini: 'Gemini' };
-  const cloudOnly = (tool) => tool === 'gemini';
+    gemini: [{ id: 'auto', label: 'Auto · Gemini picks per task (alias)' }, { id: 'pro', label: 'Pro · latest (alias)' }, { id: 'flash', label: 'Flash · latest (alias)' }, { id: 'flash-lite', label: 'Flash-Lite · latest (alias)' }], agy: [] };
+  const DEFAULT_MODEL = { claude: 'sonnet', opencode: '', qwen: '', codex: '', gemini: '', agy: '' };
+  // the CLIs an agent can run in (order = dropdown order); Gemini CLI and Antigravity CLI only talk to Google's API (no Ollama / OpenRouter)
+  const CLI_LIST = ['claude', 'codex', 'opencode', 'qwen', 'gemini', 'agy'];
+  const CLI_LABEL = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', qwen: 'Qwen', gemini: 'Gemini', agy: 'Antigravity' };
+  const cloudOnly = (tool) => GOOGLE_CLIS.includes(tool);
   const cliOptions = (sel, clis) => CLI_LIST.map((t) => `<option value="${t}" ${sel === t ? 'selected' : ''}>${CLI_LABEL[t]}${clis.length && !clis.includes(t) ? ' (not installed)' : ''}</option>`).join('');
   const modelEntries = (tool) => { const m = state.host?.models?.[tool]; return (m && m.length ? m : FALLBACK_MODELS[tool] || []).map((x) => (typeof x === 'string' ? { id: x, label: '' } : x)); };
   const modelsFor = (tool) => modelEntries(tool).map((m) => m.id);
@@ -3193,6 +3194,7 @@
     if (tool === 'opencode') return n ? `provider/model · ${n} available` : 'provider/model (CLI default)';
     if (tool === 'codex') return n ? `model · ${n} listed (CLI default)` : 'model id (CLI default)';
     if (tool === 'gemini') return 'auto · pro · flash … (CLI default)';
+    if (tool === 'agy') return n ? `model · ${n} from your account (CLI default)` : 'model id, see agy models (CLI default)';
     return 'model (CLI default)';
   }
   function fillModelLists() {
@@ -3204,7 +3206,7 @@
     }
   }
   // the team: one line per teammate (face, name, role, what it runs on); click a line to change it
-  const CLI_FULL = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', qwen: 'Qwen Code', gemini: 'Gemini CLI' };
+  const CLI_FULL = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', qwen: 'Qwen Code', gemini: 'Gemini CLI', agy: 'Antigravity CLI' };
   const MODEL_BLURB = { opus: 'Strongest; uses your plan faster', sonnet: 'Fast and capable', haiku: 'Quickest and lightest', fable: 'Newest model family',
     pro: 'Strongest Gemini', flash: 'Fast', 'flash-lite': 'Lightest', auto: 'Gemini picks per task' };
   function modelShort(a) {
@@ -3261,7 +3263,7 @@
     const by = {}; for (const a of np.team) by[CLI_FULL[a.tool] || a.tool] = (by[CLI_FULL[a.tool] || a.tool] || 0) + 1;
     $('#npFoot').innerHTML = np.team.length ? `${np.team.length} teammate${np.team.length === 1 ? '' : 's'} · lead: <b>${esc(np.lead || '—')}</b> · ${Object.entries(by).map(([k, n]) => (Object.keys(by).length > 1 ? `${esc(k)} (${n})` : `all on ${esc(k)}`)).join(', ')}` : '';
     $('#npAllTool').innerHTML = cliOptions($('#npAllTool').value || npMost().tool, clis); npAllModels();
-    $('#npTrustRow').hidden = !np.team.some((a) => ['claude', 'codex', 'gemini'].includes(a.tool));
+    $('#npTrustRow').hidden = !np.team.some((a) => ['claude', 'codex', 'gemini', 'agy'].includes(a.tool));
     renderTools(); renderNpKeys(); npTakenNote();
     if (!$('#npKeysBox').hidden) $('#npMore').open = true;   // an OpenRouter or Gemini agent needs its key: show where
   }
@@ -3313,10 +3315,10 @@
     el.hidden = !hit.length;
     el.innerHTML = hit.length ? `${hit.map((n) => `<b>@${esc(n)}</b>`).join(', ')} ${hit.length > 1 ? 'are' : 'is'} already used in another project, so this team gets ${hit.map((n) => `<b>@${esc(n)}-${esc(slug)}</b>`).join(', ')} instead (or rename ${hit.length > 1 ? 'them' : 'it'} here).` : '';
   }
-  // ---- API keys for the new project (only when an agent needs one: Gemini CLI, or an OpenRouter model) ----
+  // ---- API keys for the new project (only when an agent needs one: Gemini CLI or Antigravity CLI, or an OpenRouter model) ----
   np.keys = {};   // prov -> { own: bool, key }
   function npKeyProvs() {
-    return Object.keys(KEYS).filter((p) => np.team.some((a) => (p === 'gemini' ? a.tool === 'gemini' : isOR(a.model))));
+    return Object.keys(KEYS).filter((p) => np.team.some((a) => (p === 'gemini' ? GOOGLE_CLIS.includes(a.tool) : isOR(a.model))));
   }
   function renderNpKeys() {
     const provs = npKeyProvs();
@@ -3964,7 +3966,7 @@
   });
 
   // ---------- switch a running agent's model ----------
-  const TOOL_OF = { 'claude code': 'claude', codex: 'codex', opencode: 'opencode', 'qwen code': 'qwen', 'gemini cli': 'gemini', gemini: 'gemini' };
+  const TOOL_OF = { 'claude code': 'claude', codex: 'codex', opencode: 'opencode', 'qwen code': 'qwen', 'gemini cli': 'gemini', gemini: 'gemini', 'antigravity cli': 'agy' };
   const mdl = { agent: '', tool: 'claude', model: '' };
   function mdRender(reset) {
     const runs = $('#mdRuns').value;
@@ -5094,6 +5096,7 @@
     opencode: ['OpenCode', 'curl -fsSL https://opencode.ai/install | bash'],
     qwen: ['Qwen Code', 'npm install -g @qwen-code/qwen-code'],
     gemini: ['Gemini CLI', 'npm install -g @google/gemini-cli'],
+    agy: ['Antigravity CLI', 'curl -fsSL https://antigravity.google/cli/install.sh | bash'],
   };
   const suCmd = (c) => `<div class="su-cmd"><span>${esc(c)}</span><button type="button" data-copy-cmd="${esc(c)}">Copy</button></div>`;
   function suRow(ok, title, body, optional) {
@@ -5115,8 +5118,8 @@
       : c.signed_in ? `<span class="st">${esc(c.version || 'installed')} · signed in</span>`
       : `<span>${esc(c.version || 'Installed')}, but it does not look signed in. Run this once and follow the login (ignore this if you use an API key):</span>${suCmd('claude')}`));
     rows.push(suRow(!!h.git, 'git', h.git ? `<span class="st">${esc(h.git)}</span>` : `<span>Agents use it for branches and reviews. Install:</span>${suCmd(h.git_hint || 'https://git-scm.com/downloads')}`));
-    const others = ['opencode', 'codex', 'qwen', 'gemini'];
-    rows.push(suRow(others.some((t) => clis.includes(t)) ? true : 'opt', 'More agent CLIs', `<span class="st">${others.filter((t) => clis.includes(t)).map((t) => CLI_INSTALL[t][0] + ' ✓').join(' · ') || 'Agents can also run on OpenCode, Codex, Qwen Code or Gemini CLI.'}</span>` +
+    const others = ['opencode', 'codex', 'qwen', 'gemini', 'agy'];
+    rows.push(suRow(others.some((t) => clis.includes(t)) ? true : 'opt', 'More agent CLIs', `<span class="st">${others.filter((t) => clis.includes(t)).map((t) => CLI_INSTALL[t][0] + ' ✓').join(' · ') || 'Agents can also run on OpenCode, Codex, Qwen Code, Gemini CLI or Antigravity CLI.'}</span>` +
       others.filter((t) => !clis.includes(t)).map((t) => `<span>${CLI_INSTALL[t][0]}:</span>${suCmd(CLI_INSTALL[t][1])}`).join(''), true));
     rows.push(suRow(k.openrouter?.ready || k.gemini?.ready ? true : 'opt', 'API keys', `<span class="st">OpenRouter ${k.openrouter?.ready ? '✓ ' + esc(k.openrouter.masked || '') : 'not set'} · Gemini ${k.gemini?.ready ? '✓ ' + esc(k.gemini.masked || '') : 'not set (Google sign-in works too)'}</span>
       <span><button type="button" class="linkbtn" data-key-open="openrouter">Set up OpenRouter</button> · <button type="button" class="linkbtn" data-key-open="gemini">Set up Gemini</button></span>`, true));
@@ -5161,7 +5164,7 @@
     return `<div class="cp-plan"><div class="h"><b>${esc(p.name || 'New project')}</b><code>${esc(p.path || `${(state.host?.projects_dir || '~/projects').replace(state.host?.home || '\u0000', '~')}/${p.folder || slugOf(p.name || '')}`)}</code>
         <small class="mut">${p.path ? 'existing folder' : 'new folder · git'}</small></div>
       <table><thead><tr><th>AGENT</th><th>RUNS ON</th><th>JOB</th></tr></thead><tbody>${ag.map((a) => `<tr><td><b>${a.name === p.lead ? '★ ' : ''}${esc(a.name)}</b></td>
-        <td>${esc({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', qwen: 'Qwen Code', gemini: 'Gemini CLI' }[a.tool] || a.tool)}${a.model ? ` · <code>${esc(a.model)}</code>` : ''}</td><td>${esc(a.role || '')}</td></tr>`).join('')}</tbody></table>
+        <td>${esc((CLI_FULL[a.tool] || a.tool))}${a.model ? ` · <code>${esc(a.model)}</code>` : ''}</td><td>${esc(a.role || '')}</td></tr>`).join('')}</tbody></table>
       ${chips.length ? `<div class="chips">${chips.map((c) => `<span>${esc(c)}</span>`).join('')}</div>` : ''}
       ${p.brief ? `<details><summary>The brief for the team (docs/SPEC.md)</summary><div class="body">${md(p.brief)}</div></details>` : ''}
       ${latest ? `<div class="acts"><button type="button" class="primary" data-cp-create>Create project and start the team</button><button type="button" data-cp-edit>Edit as a form</button>

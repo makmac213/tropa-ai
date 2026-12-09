@@ -36,6 +36,8 @@
       ["codex", {"auto_approve": false, "effort": "high", "sandbox": "read-only", "chrome": true}, {"auto_approve": false, "sandbox": "read-only"}],
       ["opencode", {"auto_approve": true, "resume": false, "effort": "max", "sandbox": "read-only"}, {"auto_approve": true, "resume": false}],
       ["gemini", {"resume": true, "chrome": true}, {}],
+      ["agy", {"effort": "xhigh", "fallback": "x", "chrome": true, "sandbox": "read-only"}, {"effort": "xhigh"}],
+      ["agy", {"effort": "turbo", "resume": false}, {"resume": false}],
       ["claude", {"auto_approve": "yes", "resume": 0, "effort": "turbo", "fallback": "x; rm -rf /", "chrome": "true"}, {}],
       ["claude", {"auto_approve": 1, "fallback": 123}, {}],
       ["claude", {"fallback": "sonnet\n"}, {}],

@@ -35,14 +35,16 @@
     "codex": "--dangerously-bypass-approvals-and-sandbox",
     "qwen": "--yolo",
     "opencode": "",
-    "gemini": "--approval-mode yolo"
+    "gemini": "--approval-mode yolo",
+    "agy": "--dangerously-skip-permissions"
   },
   "tool_flags": {
     "claude": "--permission-mode auto",
     "opencode": "",
     "qwen": "--approval-mode auto-edit",
     "codex": "--sandbox workspace-write --ask-for-approval on-request",
-    "gemini": "--approval-mode auto_edit"
+    "gemini": "--approval-mode auto_edit",
+    "agy": "--mode accept-edits"
   },
   "approval_patterns": [
     "Do you want to (proceed|make this edit|create|overwrite|allow|run)",
@@ -133,6 +135,18 @@
       ],
       "no": [
         "Escape"
+      ]
+    },
+    "agy": {
+      "yes": [
+        "y"
+      ],
+      "always": [
+        "Down",
+        "Enter"
+      ],
+      "no": [
+        "n"
       ]
     }
   }

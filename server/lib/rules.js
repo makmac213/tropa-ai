@@ -37,7 +37,7 @@ function isAck(text) {
   return t.length > 0 && t.length <= 160 && ACK_RE.test(t) && !ASK_RE.test(t);
 }
 
-const AGENT_TOOLS = ['claude', 'codex', 'opencode', 'gemini', 'qwen'];
+const AGENT_TOOLS = ['claude', 'codex', 'opencode', 'gemini', 'qwen', 'agy'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 function cleanAgentOptions(o, tool) {
   o = o && typeof o === 'object' ? o : {};
@@ -49,6 +49,7 @@ function cleanAgentOptions(o, tool) {
     if (typeof o.fallback === 'string' && /^[A-Za-z0-9._:/@-]{1,100}$/.test(o.fallback) && !/^(ollama|openrouter)\//.test(o.fallback)) out.fallback = o.fallback;
     if (o.chrome === true) out.chrome = true;
   }
+  if (tool === 'agy' && EFFORTS.includes(o.effort)) out.effort = o.effort;
   if (tool === 'codex' && o.sandbox === 'read-only') out.sandbox = 'read-only';
   return out;
 }
