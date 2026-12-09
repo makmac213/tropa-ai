@@ -28,6 +28,8 @@ sys.dont_write_bytecode = True
 import config
 import reap
 import agent_opts
+import tropa_api
+from tropa_api import tropa_key  # noqa: F401  (also used by tests and the file uploads below)
 try:
     import team_skills
 except ImportError:   # mid `tropa update`, like slash below
@@ -94,35 +96,8 @@ def cloud_send(cfg, a, text):
 
 
 # ---------- TropaAI ----------
-def tropa_key(server):
-    """The server's key (~/.tropa/secret-<port>.key, made by tropa start), sent as X-Tropa-Key with every change.
-    Agents never get it, so they cannot act as the human or pose as this program."""
-    if os.environ.get("TROPA_SECRET"):
-        return os.environ["TROPA_SECRET"].strip()
-    port = urllib.parse.urlparse(server).port or 80
-    base = os.environ.get("TROPA_STATE") or os.path.join(os.path.expanduser("~"), ".tropa")
-    try:
-        with open(os.path.join(base, "secret-%d.key" % port)) as f:
-            return f.read().strip()
-    except OSError:
-        return ""
-
-
 def http(cfg, path, body=None, timeout=10, method=None):
-    req = urllib.request.Request(cfg["server"] + "/api" + path,
-                                 data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json", "X-Tropa-Key": tropa_key(cfg["server"])},
-                                 method=method or ("POST" if body is not None else "GET"))
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read().decode() or "null")
-    except urllib.error.HTTPError as e:
-        try:
-            msg = json.loads(e.read().decode()).get("error")
-        except Exception:
-            msg = None
-        raise RuntimeError(msg or f"HTTP {e.code}") from None
-
+    return tropa_api.request(cfg["server"], path, body, timeout=timeout, method=method)
 
 def room_q(cfg):
     return urllib.parse.quote(cfg["room"], safe="")
@@ -301,15 +276,18 @@ def limit_in(rows):
     return None
 
 
-def limit_alert(cfg, a, kind, line, resets):
+def limit_alert(cfg, a, kind, line, resets, tool=""):
     h = cfg["human"]
+    other = ("To keep going now, switch to another Claude account (⚙ Settings → Claude accounts → **Use**), switch its model "
+             "(**Model** on its card in ▦ Team) or **Clone** it on another model." if tool == "claude" else
+             "To keep going now, switch its model (**Model** on its card in ▦ Team) or **Clone** it on another model.")
     if kind == "credits":
         return (f"@{h} 💳 `{a}` is out of credits with its AI provider, so TropaAI pauses it: nothing is typed into it until "
                 f"you resume it. Top up that account, then click **Resume** on its card in ▦ Team (or in the team list). Or switch "
                 f"`{a}` to another model (**Model**) or **Clone** it on another model.\n> {line}")
     if kind == "limit":
         return (f"@{h} ⏳ `{a}` reached its usage limit{f', which resets {resets}' if resets else ''}, so it is paused until then. "
-                f"To keep going now, switch its model (**Model** on its card in ▦ Team) or **Clone** it on another model.\n> {line}")
+                f"{other}\n> {line}")
     return (f"🐢 `{a}` has been rate-limited by its AI provider for over a minute. It tries again automatically; "
             f"if this keeps happening, switch it to another model.\n> {line}")
 
@@ -427,13 +405,13 @@ def wake_text(cfg, name, reason):
             f"Do not @mention an agent only to say that you are idle, because a mention wakes it.")
 
 
-# the server's isAck (keep in step): an acknowledgement asks nothing of anyone, so it isn't an assignment
-ACK_RE = re.compile(r"\b(ok(ay)?|ack(nowledged)?|noted|thanks|thank you|thx|got it|will do|sounds good|understood|roger|copy that|standing by|on standby|stand(ing)? down|idle|no action (needed|required)|nothing (needed|to do|more|else|pending)|all (good|set|clear)|no (further )?(changes|updates|action))\b|👍|✅|🙏", re.I)
-ASK_RE = re.compile(r"\?|\b(please|can you|could you|would you|need you|needs? (your|you)|assign|review|test|fix|implement|start|do this|next step|todo|task #?\d|blocked|error|fail)", re.I)
+# the server's isAck (keep in step; tests/parity.json checks both; re.A: \w and \b are ASCII, as in JavaScript): an acknowledgement asks nothing of anyone, so it isn't an assignment
+ACK_RE = re.compile(r"\b(ok(ay)?|ack(nowledged)?|noted|thanks|thank you|thx|got it|will do|sounds good|understood|roger|copy that|standing by|on standby|stand(ing)? down|idle|no action (needed|required)|nothing (needed|to do|more|else|pending)|all (good|set|clear)|no (further )?(changes|updates|action))\b|👍|✅|🙏", re.I | re.A)
+ASK_RE = re.compile(r"\?|\b(please|can you|could you|would you|need you|needs? (your|you)|assign|review|test|fix|implement|start|do this|next step|todo|task #?\d|blocked|error|fail)", re.I | re.A)
 
 
 def is_ack(text):
-    t = re.sub(r"\s+", " ", re.sub(r"[*_`>#-]", " ", re.sub(r"@[\w.-]+", "", str(text or "")))).strip()
+    t = re.sub(r"\s+", " ", re.sub(r"[*_`>#-]", " ", re.sub(r"@[\w.-]+", "", str(text or ""), flags=re.A))).strip()
     return 0 < len(t) <= 160 and bool(ACK_RE.search(t)) and not ASK_RE.search(t)
 
 
@@ -1261,7 +1239,7 @@ class Watcher:
                     self.limit_since[a] = first = (sig, now)
                 if self.limit_alerted.get(a) != sig and (lim[0] != "rate" or now - first[1] >= 60):
                     self.limit_alerted[a] = sig
-                    say(self.cfg, limit_alert(self.cfg, a, *lim))
+                    say(self.cfg, limit_alert(self.cfg, a, *lim, tool=agent_tool(self.cfg, a)))
                     log(f"{a}: {lim[0]} limit on screen; posted to room")
             else:
                 self.limit_since.pop(a, None); self.limit_alerted.pop(a, None); self.probe_at.pop(a, None)

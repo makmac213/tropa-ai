@@ -18,7 +18,7 @@
 #   tropa share PORT [--hours N] | list | stop ID   public ngrok link to a local port (optional; needs ngrok)
 #   tropa openrouter key|clear|status|models [--project NAME]   OpenRouter API key, global or for one project (or ⚙ Settings → API keys)
 #   tropa gemini key|clear|status [--project NAME]               Gemini API key for Gemini CLI agents, global or for one project
-#   tropa claude-token set|status|clear  long-lived Claude login for agents (from `claude setup-token`; no 401 expiries)
+#   tropa claude-token set [NAME]|use NAME|list|import|clear  Claude accounts for agents (tokens from `claude setup-token`)
 #   tropa tts start|stop|status|logs        Kokoro voices for "Read aloud" (one per machine, started by server up)
 #   tropa update [DIR]                      refresh a project's kit to this tropa version
 #   tropa open [-p PORT]                    open TropaAI in the browser (and connect a new browser to it)
@@ -63,6 +63,9 @@ PY
 }
 server_build() { curl -fsS --max-time 3 "http://localhost:$1/health" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("build",""))' 2>/dev/null; }
 host_build() { code_build host/tropa_host.py host/teams.py; }
+server_files() {   # the files in the server's BUILD, in its order: server.js, lib/*.js, public/index.html, public/*.css, public/*.js
+    (cd "$TROPA_HOME" && LC_ALL=C; for f in server/server.js server/lib/*.js server/public/index.html server/public/*.css server/public/*.js; do [ -f "$f" ] && printf '%s\n' "$f"; done)
+}
 is_tropa_server() { curl -fsS --max-time 3 "http://localhost:$1/health" 2>/dev/null | grep -q '"wake-routing"'; }
 old_server_note() {
     echo "⚠️  Port $1 is served by an older AI-IRC (not tropa's): no Team view, wake routing or project delete."
@@ -302,7 +305,7 @@ cmd_host() {
 server_up() {
     local port="$1" human="$2" tts="$3" mode="$4" name i
     valid_port "$port" || die "invalid port '$port'"
-    if health "$port" && is_tropa_server "$port" && [ "$(server_build "$port")" != "$(code_build server/server.js server/public/index.html)" ]; then
+    if health "$port" && is_tropa_server "$port" && [ "$(server_build "$port")" != "$(code_build $(server_files))" ]; then
         # e.g. a Docker image built before `git pull` / self-update: it would keep serving the old code
         info "↻ TropaAI on port $port runs an older version than this tropa; restarting it on the new one..."
         server_down "$port" >/dev/null
@@ -877,19 +880,39 @@ case "${1:-help}" in
                     python3 "$TROPA_HOME/kit/.agent_sync/openrouter.py" list ;;
             *) die "usage: tropa $prov key|clear|status [--project NAME]" ;;
         esac ;;
-    claude-token) shift
-        TF="$HOME/.config/tropa/claude.token"
+    claude-token|claude-account|claude-accounts) shift
+        CA="$TROPA_HOME/kit/.agent_sync/claude_accounts.py"
         case "${1:-status}" in
-            set)    info "1) In another terminal run:  claude setup-token   (sign in; it prints a token valid for a year)"
-                    printf "2) Paste that token here, input hidden: "; read -rs k; echo
+            set|add) n="${2:-main}"
+                    info "1) In another terminal run:  claude setup-token   (sign in to the account; it prints a token valid for a year)"
+                    printf "2) Paste the token for the account '%s' here, input hidden: " "$n"; read -rs k; echo
                     [ -n "$k" ] || die "no token given"
-                    case "$k" in sk-ant-oat*) ;; *) info "⚠️  that doesn't look like a setup-token (sk-ant-oat…); saving anyway" ;; esac
-                    mkdir -p "$(dirname "$TF")" && (umask 077; printf '%s\n' "$k" > "$TF") && chmod 600 "$TF"
-                    info "✅ saved in ~/.config/tropa/claude.token. Restart Claude agents (tropa panel → 4) to use it." ;;
-            status) if [ -s "$TF" ]; then info "✅ Claude agents use the long-lived token in ~/.config/tropa/claude.token"
-                    else info "⏹  no token: Claude agents use your normal login (it can expire). Set one: tropa claude-token set"; fi ;;
-            clear)  rm -f "$TF" && info "🗑  removed; Claude agents fall back to your normal login after a restart" ;;
-            *) die "usage: tropa claude-token set|status|clear" ;;
+                    printf '%s\n' "$k" | python3 "$CA" add "$n" || exit 1
+                    info "   Switch accounts with: tropa claude-token use NAME (or in the chat: Settings → Claude accounts)" ;;
+            use)    [ -n "${2:-}" ] || die "usage: tropa claude-token use NAME"
+                    python3 "$CA" use "$2" || exit 1
+                    info "   Restart the Claude agents to use it (the chat does this for you when you switch there)." ;;
+            list|status)
+                    python3 - "$CA" <<'PY'
+import json, subprocess, sys
+acc = json.loads(subprocess.run([sys.executable, sys.argv[1], "list"], capture_output=True, text=True).stdout or "[]")
+over = json.loads(subprocess.run([sys.executable, sys.argv[1], "override"], capture_output=True, text=True).stdout or "{}")
+if not acc:
+    print("⏹  no Claude accounts: Claude agents use your normal sign-in (it can expire). Add one: tropa claude-token set NAME")
+for a in acc:
+    print(f"{'▶' if a['active'] else ' '} {a['name']:<20} {a['masked']}{'   (in use)' if a['active'] else ''}")
+if over.get("where") == "settings":
+    print(f"⚠️  {over['file']} sets CLAUDE_CODE_OAUTH_TOKEN ({over['masked']}); it wins over the account in use. Move it: tropa claude-token import NAME")
+elif over.get("where") == "env":
+    print(f"⚠️  CLAUDE_CODE_OAUTH_TOKEN is set in this shell ({over['masked']}); agents started from here use it instead")
+PY
+                    ;;
+            import) python3 "$CA" import "${2:-main}" ;;
+            clear|remove) if [ -n "${2:-}" ]; then python3 "$CA" remove "$2"
+                    else a=$(python3 "$CA" list | python3 -c 'import json,sys; print(next((x["name"] for x in json.load(sys.stdin) if x["active"]), ""))')
+                         [ -n "$a" ] || die "no Claude account is in use"; python3 "$CA" remove "$a"; fi
+                    info "   Restart the Claude agents to apply it." ;;
+            *) die "usage: tropa claude-token set [NAME] | use NAME | list | import [NAME] | clear [NAME]" ;;
         esac ;;
     design) shift
         case "${1:-list}" in

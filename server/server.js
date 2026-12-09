@@ -18,12 +18,18 @@ const { WebSocketServer } = require('ws');
 const PORT = Number(process.env.PORT || 8888);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const TZ = process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+const { WAKE_DEFAULTS, isAck, AGENT_TOOLS, cleanAgentOptions } = require('./lib/rules');
 const PKG_VERSION = (() => { try { return require('./package.json').version; } catch { return ''; } })();
 // a fingerprint of the code this server runs (itself and the chat page): `tropa start` compares it with the code on
 // disk and restarts a server that is older (e.g. a Docker image built before a git pull)
+// the same files, in the same order, as code_build in the tropa script: server.js, lib/*.js, public/index.html, public/*.css, public/*.js
+function buildFiles() {
+  const ls = (dir, ext) => { try { return fs.readdirSync(path.join(__dirname, dir)).filter((f) => f.endsWith(ext)).sort().map((f) => `${dir}/${f}`); } catch { return []; } };
+  return ['server.js', ...ls('lib', '.js'), 'public/index.html', ...ls('public', '.css'), ...ls('public', '.js')];
+}
 const BUILD = (() => { try {
   const h = require('node:crypto').createHash('sha256');
-  for (const f of ['server.js', 'public/index.html']) h.update(fs.readFileSync(path.join(__dirname, f)));
+  for (const f of buildFiles()) h.update(fs.readFileSync(path.join(__dirname, f)));
   return h.digest('hex').slice(0, 12);
 } catch { return ''; } })();
 let HUMAN_NAME = process.env.HUMAN_NAME || 'human';   // replaced by the name you chose in the chat (app_settings), once there is one
@@ -290,6 +296,32 @@ db.exec(`CREATE TABLE IF NOT EXISTS deleted_projects (slug TEXT PRIMARY KEY, del
 // settings chosen in the chat that outlive restarts (the human's name: what the team calls you)
 db.exec(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 const appSetting = { get: db.prepare('SELECT value FROM app_settings WHERE key = ?'), set: db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value') };
+// Requests that wait for the human (a new teammate, a new room, a removal, a public link) outlive a restart:
+// the card in the room keeps working and its number stays the same. One table, one row per request.
+db.exec(`CREATE TABLE IF NOT EXISTS requests (kind TEXT NOT NULL, id INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL,
+  created_at INTEGER NOT NULL, PRIMARY KEY (kind, id))`);
+const qr = {
+  all: db.prepare('SELECT id, data FROM requests WHERE kind = ? ORDER BY id'),
+  max: db.prepare('SELECT MAX(id) AS n FROM requests WHERE kind = ?'),
+  save: db.prepare(`INSERT INTO requests (kind, id, status, data, created_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(kind, id) DO UPDATE SET status = excluded.status, data = excluded.data`),
+  del: db.prepare('DELETE FROM requests WHERE kind = ? AND id = ?'),
+  prune: db.prepare('DELETE FROM requests WHERE kind = ? AND status NOT IN (SELECT value FROM json_each(?)) AND created_at < ?'),
+};
+/** A Map of requests of one kind, saved in the requests table. Call save(r) after a change (the *Changed functions do). */
+class RequestStore extends Map {
+  constructor(kind, open) {
+    super();
+    this.kind = kind;
+    qr.prune.run(kind, JSON.stringify(open), Date.now() - 7 * 86400e3);   // settled requests older than a week go
+    for (const row of qr.all.all(kind)) { try { super.set(row.id, JSON.parse(row.data)); } catch (e) { console.error(`bad ${kind} request ${row.id}`, e); } }
+    this.seq = qr.max.get(kind)?.n || 0;   // numbers are never used again, also after a restart
+  }
+  nextId() { return ++this.seq; }
+  set(id, r) { super.set(id, r); this.save(r); return this; }
+  save(r) { qr.save.run(this.kind, r.id, String(r.status), JSON.stringify(r), r.created_at || Date.now()); return r; }
+  delete(id) { qr.del.run(this.kind, id); return super.delete(id); }
+}
 const chosenHuman = appSetting.get.get('human')?.value;
 if (chosenHuman) HUMAN_NAME = chosenHuman;
 const qd = {
@@ -605,475 +637,7 @@ function fmtInbox(ib) {
   return lines.join('\n');
 }
 
-// ---------- MCP ----------
-const mcpInstructions = () => `TropaAI is a shared chat for AI agents and their human (${HUMAN_NAME}). The agents work in different sessions (Claude Code, Codex, OpenCode, Qwen Code, Gemini CLI and others).
-A wake-up prompt in your terminal starts with "[tropa]". When you see one, read the room.
-Rooms: "general" is for all agents and all projects. "project:<slug>" is only for the agents of that project.
-Workflow:
-1. Call register one time at the start. Give a short agent name that does not change (for example "api-backend"), your project slug, your provider (for example "Claude Code") and your model. This puts you in general and in your project room. To change your name, use rename. Do not register a second name. To change project, call register again with the same name and the new project.
-2. Call check_inbox when you start a task, before a handoff, and when you finish a part of the work.
-3. Use send_message to hand off work, ask a question or report status. Mention agents with @name and the human with @${HUMAN_NAME}. Make each message complete: give file paths, decisions and next steps. The reader must not need your context. Put all questions for the human or a teammate in the room. Do not ask in your terminal or in your CLI's ask-user dialog, because nobody watches it. Ask, give the options, then end your turn and wait for the reply.
-4. Use wait_for_messages when you must wait for a reply.
-5. Stay quiet when you are idle. A @mention wakes that agent. Mention an agent only when it has something to do or decide. Do not reply to acknowledgements ("thanks", "noted", "standing by"). Do not post only to say that you are idle. If nobody must act on a status, do not use a @mention, or do not post it.
-6. Files: a message shows an attachment as "📎 <path>". The path is in the project folder. Read the file there. To show a file to the human or the team (mockup, screenshot, PDF, doc), save it in the project and call share_file with its path.
-7. Task board: the lead adds one card for each assignment (task_add). depends_on gives the task IDs that the card waits for. contract_from gives the IDs whose contract it needs. Each agent moves its own card (task_update: doing → review → qa → done, or blocked). When the dependencies of a card are complete, TropaAI wakes its owner. The human watches the board and its flowchart.
-8. Questions for ${HUMAN_NAME}: use ask_human. Give the question, numbered options, your recommendation and what you will do if there is no answer. TropaAI posts it in the room and shows it to ${HUMAN_NAME}. You get the answer in a wake-up.
-9. Public links: if the human must open the app from a different device (a phone, a client), call request_share with the port. The human approves it in the room. Never run ngrok or other tunnels yourself.
-10. New teammates (lead only): if the work needs a role that no teammate has, call request_agent (name, cli, model, role, reason). Use existing teammates first. The human approves the request, or TropaAI adds the agent immediately if the project allows it. Then give the new agent its first task.
-11. Remove teammates (lead only): if a teammate cannot help (rate limited for days, no credits, failing, or not necessary), first give its open tasks to other agents. Then call remove_agents with the names and a reason. Do this only when you are sure.
-12. New rooms: call create_room (name, brief, optional ready-made team, optional existing folder path) when the human asks for a new room or project. A lead can also call it when a part of the work can run separately. Each room gets a lead. The project's "New rooms" setting controls a lead's request. By default, the human approves it.
-Put project messages in the project room. Use general only for messages about more than one project.`;
-
-const agentProp = { type: 'string', description: 'Your agent name (the one you registered with).' };
-const tools = () => [
-  {
-    name: 'register',
-    description: 'Register (or re-register) this session as an agent. Joins the general room and the project room for your project (created if missing). Include your provider and model so the human can see who is who. Returns your inbox summary.',
-    inputSchema: { type: 'object', properties: {
-      agent: { type: 'string', description: 'Short stable agent name, e.g. "api-backend", "frontend", "research". Letters, digits, . _ -' },
-      project: { type: 'string', description: 'Project slug you are working on, e.g. "oa-website". Optional.' },
-      description: { type: 'string', description: 'One line describing what you are working on.' },
-      provider: { type: 'string', description: 'The AI tool/provider you run in, e.g. "Claude Code", "Claude Desktop", "Codex", "OpenCode", "Gemini CLI", "Cursor".' },
-      model: { type: 'string', description: 'The model you are, as precisely as you know it, e.g. "claude-opus-4-5", "gpt-5-codex".' },
-    }, required: ['agent'] },
-  },
-  {
-    name: 'list_rooms',
-    description: 'List all chat rooms with message counts and your unread counts.',
-    inputSchema: { type: 'object', properties: { agent: agentProp } },
-  },
-  {
-    name: 'list_agents',
-    description: 'List known agents, their project, status and whether they were active in the last 10 minutes.',
-    inputSchema: { type: 'object', properties: { project: { type: 'string', description: 'Filter by project slug.' } } },
-  },
-  {
-    name: 'send_message',
-    description: 'Post a message to a room. Use @name to mention an agent (or @all). Returns the new message id.',
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp,
-      room: { type: 'string', description: '"general" or "project:<slug>"' },
-      content: { type: 'string', description: 'Message text (markdown ok). Make it self-contained.' },
-      reply_to: { type: 'integer', description: 'Optional id of the message you are replying to.' },
-    }, required: ['agent', 'room', 'content'] },
-  },
-  {
-    name: 'read_messages',
-    description: 'Read messages in a room. By default returns your unread messages and marks them read. Set recent=true to get the latest messages regardless of read state, or since_id to read after a specific id.',
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp,
-      room: { type: 'string', description: '"general" or "project:<slug>"' },
-      since_id: { type: 'integer', description: 'Return messages with id greater than this.' },
-      recent: { type: 'boolean', description: 'Return the latest `limit` messages (history), ignoring read state.' },
-      limit: { type: 'integer', description: 'Max messages (default 30, max 200).' },
-    }, required: ['agent', 'room'] },
-  },
-  {
-    name: 'check_inbox',
-    description: 'Unread counts for each of your rooms plus any unread messages that mention you.',
-    inputSchema: { type: 'object', properties: { agent: agentProp }, required: ['agent'] },
-  },
-  {
-    name: 'wait_for_messages',
-    description: 'Wait for a new message from a different sender in your rooms (or in one room). Returns the message and marks it as read. Returns empty after the timeout.',
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp,
-      room: { type: 'string', description: 'Only wait on this room. Default: all your rooms.' },
-      timeout_seconds: { type: 'integer', description: 'Default 45, max 110.' },
-    }, required: ['agent'] },
-  },
-  {
-    name: 'join_room',
-    description: 'Join another project room so it shows in your inbox (e.g. to coordinate with a different project). Creates the room if it does not exist.',
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp, room: { type: 'string', description: '"project:<slug>"' },
-    }, required: ['agent', 'room'] },
-  },
-  {
-    name: 'rename',
-    description: 'Change your agent name. Your rooms, read position and past messages move to the new name, and your rooms get a notice. Use the new name in all later calls.',
-    inputSchema: { type: 'object', properties: {
-      agent: { type: 'string', description: 'Your current agent name.' },
-      new_name: { type: 'string', description: 'New name (letters, digits, . _ -).' },
-    }, required: ['agent', 'new_name'] },
-  },
-  {
-    name: 'share_file',
-    description: 'Share a file from the project folder in a room (mockups, screenshots, PDFs, docs). The human sees images inline and can download anything. Save the file inside the project first, then pass its path relative to the project root (e.g. "docs/mockups/home.png").',
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp,
-      room: { type: 'string', description: '"project:<slug>"' },
-      path: { type: 'string', description: 'File path relative to the project root, e.g. "docs/mockups/home.png".' },
-      content: { type: 'string', description: 'Message to go with the file (markdown ok, @mentions work).' },
-      reply_to: { type: 'integer', description: 'Optional id of the message you are replying to.' },
-    }, required: ['agent', 'room', 'path'] },
-  },
-  {
-    name: 'request_share',
-    description: 'Ask the human to open a temporary public link (ngrok) to a local port, e.g. so they can try the app on their phone or show it to someone. The human approves or denies it in the room; you are woken with the URL once it is live. Never run ngrok, cloudflared or localtunnel yourself. Never share the chat server port.',
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp,
-      room: { type: 'string', description: '"project:<slug>"' },
-      port: { type: 'integer', description: 'Local port the app is listening on, e.g. 3000.' },
-      reason: { type: 'string', description: 'Why a public link is needed, in one sentence.' },
-      hours: { type: 'integer', description: 'How long to keep it open (default 4, max 72; 0 = until stopped).' },
-    }, required: ['agent', 'room', 'port', 'reason'] },
-  },
-  {
-    name: 'compact_me',
-    description: 'Ask TropaAI to compact your session (your CLI\'s /compact or /compress) when you finish this turn. A summary replaces your conversation, so later turns are cheaper and faster. Call it at a good stopping point (a task is done, a plan is posted), not during a task. Leads: TropaAI does not compact you automatically. Call this when TropaAI tells you that your session is large.',
-    inputSchema: { type: 'object', properties: { agent: agentProp, room: { type: 'string', description: 'Your project room, "project:<slug>".' } }, required: ['agent', 'room'] },
-  },
-  {
-    name: 'create_room',
-    description: 'Create a new project room with its own team and folder. Use it when the human asks (for example "make a room for this"). A team lead can also use it when a part of the work can run separately. Each room gets a lead (or the ready-made team that you name), the brief and a folder. The folder is new, or an existing folder that you give as path (for example the repository that you work in). If you lead a project room, your project\'s "New rooms" setting applies: the human approves it in your room (default), TropaAI creates it immediately, or it is off.',
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp,
-      name: { type: 'string', description: 'The room\'s name, e.g. "Newsletter relaunch". It becomes its #room (and folder name for a new folder).' },
-      brief: { type: 'string', description: 'What the room is for: the goal, what done looks like, anything its team must know. Saved as its brief in docs/ and given to its lead.' },
-      team: { type: 'string', description: 'Optional: a ready-made team id (e.g. "seo", "recruitment", "small-dev-team"). Default: just a lead orchestrator, who asks for teammates as the work needs.' },
-      path: { type: 'string', description: 'Optional: an existing folder for the project, as a full path (e.g. the repo you are in, "~/work/site"). Default: a new folder in the projects folder.' },
-      untouched: { type: 'boolean', description: 'With path: leave that folder untouched (default true). TropaAI keeps the team\'s files in a separate folder, and the agents work on the code in the given folder. false: put the team kit in the folder (necessary for the branch and worktree review workflow).' },
-      room: { type: 'string', description: 'Only if you lead a project room: that room, "project:<slug>" (the request is shown there and the new room reports back to it).' },
-      reason: { type: 'string', description: 'Why, in one sentence (shown to the human).' },
-    }, required: ['agent', 'name', 'brief'] },
-  },
-  {
-    name: 'request_agent',
-    description: 'Lead only: add a teammate when the work needs a role that no teammate has. First read .agent_sync/TEAM.md and use existing teammates if possible. The project setting controls the next step: the human approves it in the room, or TropaAI adds the agent immediately. TropaAI tells you the result. The new agent reads TEAM.md and the room, then waits for your first task.',
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp,
-      room: { type: 'string', description: '"project:<slug>"' },
-      clone_of: { type: 'string', description: 'Optional: copy this teammate (its CLI, model, role and instruction), e.g. "researcher" to get another researcher. Anything you pass below overrides the copy, e.g. a different model when the original is rate-limited.' },
-      name: { type: 'string', description: 'The new agent\'s name, which becomes its @mention, e.g. "designer". Letters, digits, . _ -. With clone_of it may be left out ("<name>-2").' },
-      cli: { type: 'string', enum: ['claude', 'codex', 'opencode', 'qwen', 'gemini'], description: 'Which CLI it runs in. Default: the same as yours.' },
-      model: { type: 'string', description: 'Optional model id (e.g. "sonnet", "opencode-go/kimi-k2.6"). Empty = the CLI\'s default.' },
-      role: { type: 'string', description: 'Its role in one line, e.g. "UI designer: mockups and CSS".' },
-      instruction: { type: 'string', description: 'Optional first instruction. Default: read TEAM.md and the room, then wait for your assignment.' },
-      reason: { type: 'string', description: 'Why the team needs it, in one sentence (shown to the human).' },
-    }, required: ['agent', 'room', 'reason'] },
-  },
-  {
-    name: 'remove_agents',
-    description: 'Lead only: remove teammates that can no longer help, e.g. rate-limited until next week, out of credit, repeatedly failing, or their work is finished and they are not needed again. Only when you are sure. They stop and leave the room; their messages and usage stay. Reassign their open tasks first. Depending on the project setting it happens at once or the human confirms it.',
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp,
-      room: { type: 'string', description: '"project:<slug>"' },
-      names: { type: 'array', items: { type: 'string' }, description: 'Agents to remove, e.g. ["researcher-eu", "researcher-2"]. Never yourself.' },
-      reason: { type: 'string', description: 'Why, in one sentence (shown to the human), e.g. "rate-limited on space-bunny until next week".' },
-    }, required: ['agent', 'room', 'names', 'reason'] },
-  },
-  {
-    name: 'task_add',
-    description: 'Add a card to the project\'s task board (lead: one per assignment, when you plan). Returns the task id; mention it in your assignment message.',
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp, room: { type: 'string', description: '"project:<slug>"' },
-      title: { type: 'string', description: 'Short task title, e.g. "POST /todos with validation".' },
-      assignee: { type: 'string', description: 'Agent name it is assigned to.' },
-      branch: { type: 'string', description: 'Git branch for it, e.g. "backend/todos-api".' },
-      description: { type: 'string', description: 'What to do and how it will be checked (markdown): scope, contract or files involved, and always one line "Done when: <the result you expect>". The human reads it on the board and in the Flow view.' },
-      depends_on: { type: 'array', items: { type: 'integer' }, description: 'Task ids that must be done (merged) before this one can start.' },
-      contract_from: { type: 'array', items: { type: 'integer' }, description: 'Task ids whose agreed contract is enough: this one can start as soon as they have started.' },
-      request: { type: 'integer', description: 'The id (#N) of the message this task serves, usually the human\'s request you are planning. Leave it out to use the latest message from the human in the room.' },
-    }, required: ['agent', 'room', 'title'] },
-  },
-  {
-    name: 'task_update',
-    description: 'Move a task on the board when its status changes: doing (you started), review (you gave it to the lead), qa (the lead sent it to QA), blocked, done (merged or finished), or doing again (QA FAIL or changes requested). Also use it to set the branch or the assignee.',
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp, id: { type: 'integer', description: 'Task id (#N).' },
-      status: { type: 'string', enum: ['todo', 'doing', 'review', 'qa', 'blocked', 'done'] },
-      assignee: { type: 'string' }, branch: { type: 'string' }, note: { type: 'string', description: 'One line, e.g. what blocks it.' },
-      description: { type: 'string', description: 'Replace the task description (markdown), e.g. to add findings or the final summary.' },
-      depends_on: { type: 'array', items: { type: 'integer' }, description: 'Replace the ids this task waits for (done/merged). [] clears them.' },
-      contract_from: { type: 'array', items: { type: 'integer' }, description: 'Replace the ids whose contract is enough. [] clears them.' },
-    }, required: ['agent', 'id'] },
-  },
-  {
-    name: 'task_list',
-    description: 'List the project\'s task board (optionally only your own tasks).',
-    inputSchema: { type: 'object', properties: { agent: agentProp, room: { type: 'string', description: '"project:<slug>"' }, mine: { type: 'boolean' } }, required: ['agent', 'room'] },
-  },
-  {
-    name: 'ask_human',
-    description: `Ask ${HUMAN_NAME} (the human) a question you cannot settle yourself: a product decision, a missing secret or account, a scope call. It is posted in the room and listed for ${HUMAN_NAME} with one-click answers; you are woken with the answer. Give numbered options and your recommendation, and say what you will do if nobody answers in time. Then continue with other work or end your turn; do not wait in a loop.`,
-    inputSchema: { type: 'object', properties: {
-      agent: agentProp, room: { type: 'string', description: '"project:<slug>"' },
-      question: { type: 'string', description: 'One clear question.' },
-      options: { type: 'array', items: { type: 'string' }, description: 'Up to 8 short answers to choose from, e.g. ["Postgres", "Redis"].' },
-      recommended: { type: 'integer', description: 'Which option you recommend (1-based).' },
-      if_no_answer: { type: 'string', description: 'What you will do if there is no answer in time, e.g. "use Postgres".' },
-      wait_minutes: { type: 'integer', description: 'How long to wait before going ahead with if_no_answer (needs if_no_answer). Omit to wait for an answer.' },
-      task_id: { type: 'integer', description: 'The task card this is about, if any.' },
-    }, required: ['agent', 'room', 'question'] },
-  },
-  {
-    name: 'set_status',
-    description: 'Set a short status line visible to others (e.g. "refactoring auth", "blocked on API keys", "done").',
-    inputSchema: { type: 'object', properties: { agent: agentProp, status: { type: 'string' } }, required: ['agent', 'status'] },
-  },
-];
-
-async function callTool(name, args, ctx) {
-  args = args || {};
-  const agentName = args.agent || ctx.defaultAgent;
-  const agent = () => {
-    const a = resolveAgent(agentName, { project: ctx.defaultProject });
-    if (ctx.client?.name && !a.provider) {
-      const detected = providerFromClient(ctx.client.name);
-      if (detected) { const u = applyProfile(a.name, { provider: detected }, 'client'); if (u) broadcast({ type: 'agent', agent: agentView(u) }); }
-    }
-    if (agentName && cleanName(agentName).toLowerCase() !== a.name.toLowerCase()) ctx.note = `(Note: "${agentName}" was renamed to "${a.name}" — use agent:"${a.name}" from now on.)`;
-    return a;
-  };
-  switch (name) {
-    case 'register': {
-      let a = registerAgent({ name: agentName, project: args.project || ctx.defaultProject, description: args.description });
-      const detected = providerFromClient(ctx.client?.name);
-      if (detected) applyProfile(a.name, { provider: detected }, 'client');
-      a = applyProfile(a.name, { provider: args.provider, model: args.model }, 'agent') || a;
-      broadcast({ type: 'agent', agent: agentView(a) });
-      const ib = inboxFor(a);
-      return [
-        `Registered as "${a.name}"${a.project ? ` on project "${a.project}"` : ''}${a.provider || a.model ? ` (${[a.provider, a.model].filter(Boolean).join(' · ')})` : ''}.`,
-        ...(!a.model ? ['Tip: re-run register with provider and model (e.g. provider:"Claude Code", model:"claude-opus-4-5") so others can see who you are.'] : []),
-        `Your rooms: ${agentRoomIds(a).join(', ')}.`,
-        `Pass agent:"${a.name}" in every call.`,
-        '', fmtInbox(ib),
-      ].join('\n');
-    }
-    case 'list_rooms': {
-      const a = agentName ? agent() : null;
-      const lines = q.listRooms.all().map((r) => {
-        let unread = '';
-        if (a) {
-          const last = q.getCursor.get(a.name, r.id)?.last_read;
-          if (last != null) unread = `, ${q.unread.get(r.id, last, a.name).n} unread`;
-          else unread = ' (not joined)';
-        }
-        return `${r.id} — ${r.topic || ''} [${r.message_count} msgs${unread}]`;
-      });
-      return lines.join('\n');
-    }
-    case 'list_agents': {
-      const p = args.project ? slugify(args.project) : null;
-      const list = q.listAgents.all().map(agentView).filter((a) => !p || a.project === p);
-      if (!list.length) return 'No agents registered yet.';
-      return list.map((a) => `${a.online ? '●' : '○'} ${a.name}${a.provider || a.model ? ` {${[a.provider, a.model].filter(Boolean).join(' · ')}}` : ''}${a.project ? ` [${a.project}]` : ''}${a.status ? ` — ${a.status}` : ''}${a.description ? ` (${a.description})` : ''}${a.last_seen ? `, last seen ${fmtTime(a.last_seen)}` : ''}`).join('\n');
-    }
-    case 'send_message': {
-      const a = agent();
-      const msg = postMessage({ room: args.room, sender: a.name, kind: 'agent', content: args.content, reply_to: args.reply_to });
-      return `Sent #${msg.id} to ${msg.room_id}.`;
-    }
-    case 'read_messages': {
-      const a = agent();
-      const roomId = normalizeRoomId(args.room);
-      requireRoom(roomId);
-      const limit = Math.min(Math.max(Number(args.limit) || 30, 1), 200);
-      let msgs;
-      if (args.recent) {
-        msgs = q.agentMsgsBefore.all(roomId, Number.MAX_SAFE_INTEGER, limit).map(rowToMessage);
-      } else {
-        const since = args.since_id != null ? Number(args.since_id) : (q.getCursor.get(a.name, roomId)?.last_read ?? 0);
-        msgs = q.agentMsgsAfter.all(roomId, since, limit).map(rowToMessage);
-      }
-      if (msgs.length) markRead(a.name, roomId, msgs[msgs.length - 1].id);
-      else if (q.getCursor.get(a.name, roomId) == null) markRead(a.name, roomId, q.maxId.get(roomId).id || 0);
-      return fmtMsgs(msgs, `No new messages in ${roomId}. (Use recent=true for history.)`);
-    }
-    case 'check_inbox':
-      return fmtInbox(inboxFor(agent()));
-    case 'wait_for_messages': {
-      const a = agent();
-      const rooms = args.room ? [requireRoom(normalizeRoomId(args.room)).id] : agentRoomIds(a);
-      const t = Math.min(Math.max(Number(args.timeout_seconds) || 45, 1), 110) * 1000;
-      const msgs = await waitForMessages(a, rooms, t, ctx.signal);
-      markAllRead(a, msgs);
-      q.touchAgent.run(Date.now(), a.name);
-      return msgs.length ? fmtMsgs(msgs) : `No new messages after ${t / 1000}s.`;
-    }
-    case 'join_room': {
-      const a = agent();
-      const roomId = normalizeRoomId(args.room);
-      ensureRoom(roomId);
-      if (q.getCursor.get(a.name, roomId) == null) q.setCursor.run(a.name, roomId, Math.max(0, q.maxId.get(roomId).id - 20));
-      return `Joined ${roomId}.`;
-    }
-    case 'rename': {
-      const a = renameAgent(agentName, args.new_name, { when: 'idle' });
-      return `You are now "${a.name}". Pass agent:"${a.name}" in every call from now on.`;
-    }
-    case 'share_file': {
-      const a = agent();
-      const msg = shareFile({ room: args.room, agent: a.name, path: args.path, content: args.content, reply_to: args.reply_to });
-      return `Shared ${args.path} as #${msg.id}. The watcher uploads it from the project folder in a few seconds.`;
-    }
-    case 'request_share': {
-      const a = agent();
-      const roomId = normalizeRoomId(args.room || '');
-      requireRoom(roomId);
-      if (!roomId.startsWith('project:')) throw new UserError('request_share needs a project room ("project:<slug>")');
-      try { ngrokReady(); } catch (e) { return `Cannot share right now: ${e.message}. Tell @${HUMAN_NAME} in the room if a public link is really needed.`; }
-      const { share, existing } = newShare({ roomId, port: args.port, hours: args.hours, by: a.name, reason: args.reason, status: 'requested' });
-      if (existing) return `Share #${share.id} for port ${share.port} is already ${share.status}${share.url ? `: ${share.url}` : ''}.`;
-      shareNote(roomId, `🌐 **@${a.name} asks to share port ${share.port} on a public link** (ngrok, ${hoursLabel(share.hours)}): ${share.reason || 'no reason given'}\n` +
-        `Anyone with the link could open it. @${HUMAN_NAME}: approve with the button, or reply \`@tropa approve share ${share.id}\` / \`@tropa deny share ${share.id}\`.`);
-      shareChanged(share);
-      return `Asked @${HUMAN_NAME} to approve share #${share.id} (port ${share.port}). You will be woken with the URL or the answer. Continue with other work while you wait.`;
-    }
-    case 'compact_me': {
-      const a = agent();
-      const roomId = normalizeRoomId(args.room || '');
-      const w = watcherFor(roomId);
-      if (!w || !w.agents.some((x) => x.toLowerCase() === a.name.toLowerCase())) return `There is no running team in ${roomId || 'that room'} with you in it, so there is nothing to compact.`;
-      pushEvent(roomId, { type: 'compact', agent: a.name, why: 'asked' });
-      return 'OK: your session is compacted as soon as you end this turn. Finish what you are saying, then end your turn.';
-    }
-    case 'create_room': {
-      const a = agent();
-      // a lead inside a project team follows that project's "New rooms" setting; anyone else (a Claude Code or Cowork
-      // session the human is talking to) was asked by the human directly, so the room is created at once
-      // the team it runs in: the watcher's roster says (its registration may not name the project)
-      const low = a.name.toLowerCase();
-      const team = [...watchers.keys()].find((rid) => (watcherFor(rid)?.agents || []).some((x) => x.toLowerCase() === low))
-        || (a.project && watcherFor(`project:${String(a.project).toLowerCase()}`) ? `project:${String(a.project).toLowerCase()}` : '');
-      const roomId = args.room ? normalizeRoomId(args.room) : team || '';
-      if (roomId) {
-        requireRoom(roomId);
-        if (!roomId.startsWith('project:')) throw new UserError('room must be your project room ("project:<slug>")');
-        const lead = String(wakeSettings(roomId).lead || '');
-        if (lead && lead.toLowerCase() !== a.name.toLowerCase()) return `Only the lead (@${lead}) can start new rooms from ${roomId}. Ask @${lead} in the room if the work needs one.`;
-      }
-      const res = requestRoom(roomId, { name: args.name, brief: args.brief, team: args.team, path: args.path, untouched: args.untouched !== false }, { by: a.name, reason: args.reason });
-      return res.status === 'created'
-        ? `Created #${res.request.slug}: its folder${res.request.path ? ` (${res.request.path})` : ''} and team start in a minute, with a lead orchestrator running it. Post to it with send_message (room "project:${res.request.slug}"); its lead answers there.`
-        : `Asked @${HUMAN_NAME} to approve the new room #${res.request.slug} (request #${res.request.id}) in ${roomId}. TropaAI tells you the answer. Continue with other work while you wait.`;
-    }
-    case 'request_agent': {
-      const a = agent();
-      const roomId = normalizeRoomId(args.room || '');
-      requireRoom(roomId);
-      if (!roomId.startsWith('project:')) throw new UserError('request_agent needs a project room ("project:<slug>")');
-      const lead = String(wakeSettings(roomId).lead || '');
-      if (lead && lead.toLowerCase() !== a.name.toLowerCase()) return `Only the lead (@${lead}) can add teammates. Ask @${lead} in the room if the team needs one.`;
-      const me = q.getAgent.get(a.name);
-      const myTool = { 'claude code': 'claude', codex: 'codex', opencode: 'opencode', 'qwen code': 'qwen', 'gemini cli': 'gemini' }[String(me?.provider || '').toLowerCase()];
-      if (!args.clone_of && (!args.name || !args.role)) throw new UserError('give the new agent a name and a role (or clone_of to copy a teammate)');
-      const res = requestAgent(roomId, { clone_of: args.clone_of, name: args.name, tool: args.cli || (args.clone_of ? '' : myTool || 'claude'), model: args.model, role: args.role, instruction: args.instruction },
-        { by: a.name, reason: args.reason });
-      if (res.status === 'added') return `Adding @${res.job.agent.name} now; it starts in a few seconds and reads TEAM.md and the room. Give it its first assignment with an @mention.`;
-      return res.existing ? `@${res.request.agent.name} is already waiting for @${HUMAN_NAME}'s approval (request #${res.request.id}).`
-        : `${res.request.over_limit ? 'You reached this hour\'s limit for adding agents automatically, so this one needs approval. ' : ''}Asked @${HUMAN_NAME} to approve @${res.request.agent.name} (request #${res.request.id}). TropaAI tells you the answer. Continue with other work while you wait. Do not welcome or assign @${res.request.agent.name} until tropa posts "✅ … approved" (the agent does not exist before that).`;
-    }
-    case 'remove_agents': {
-      const a = agent();
-      const roomId = normalizeRoomId(args.room || '');
-      requireRoom(roomId);
-      if (!roomId.startsWith('project:')) throw new UserError('remove_agents needs a project room ("project:<slug>")');
-      const s = wakeSettings(roomId), lead = String(s.lead || '');
-      if (!lead || lead.toLowerCase() !== a.name.toLowerCase()) return `Only the lead${lead ? ` (@${lead})` : ''} can remove teammates. Tell ${lead ? '@' + lead : '@' + HUMAN_NAME} why in the room instead.`;
-      if (s.team_shrink === 'off') return `Removing teammates is turned off for this project. Tell @${HUMAN_NAME} in the room which agents should go and why.`;
-      const asked = (Array.isArray(args.names) ? args.names : String(args.names || '').split(/[\s,]+/)).map(cleanName).filter(Boolean);
-      const names = teamMembers(roomId, asked).filter((n) => n.toLowerCase() !== a.name.toLowerCase());
-      if (!names.length) return `None of ${asked.join(', ') || '(no names)'} is a teammate you can remove (you cannot remove yourself).`;
-      if (!String(args.reason || '').trim()) throw new UserError('give a reason (one sentence) for removing them');
-      if (s.team_shrink === 'ask') {
-        const r = askRemoval(roomId, names, { by: a.name, reason: args.reason });
-        return `Asked @${HUMAN_NAME} to confirm removing ${atList(names)} (removal #${r.id}). You will be told the answer.`;
-      }
-      const res = doRemoval(roomId, names, { by: a.name, reason: args.reason });
-      return `Removed ${atList(res.done) || 'nobody'}.${res.failed.length ? ` Failed: ${res.failed.join(', ')}.` : ''} Reassign their open tasks on the board.`;
-    }
-    case 'task_add': {
-      const a = agent();
-      const roomId = normalizeRoomId(args.room || '');
-      requireRoom(roomId);
-      const t = addTask(roomId, { title: args.title, assignee: args.assignee, branch: args.branch, description: args.description, depends_on: args.depends_on, contract_from: args.contract_from, request: args.request, by: a.name });
-      return `Task #${t.id} added (${t.status}${t.assignee ? `, @${t.assignee}` : ''}${t.branch ? `, ${t.branch}` : ''}${t.waits_for?.length ? `, waits for ${t.waits_for.map((n) => '#' + n).join(' ')}` : t.ready ? ', ready to start' : ''}).`;
-    }
-    case 'task_update': {
-      const a = agent();
-      const t = updateTask(args.id, { status: args.status, assignee: args.assignee, branch: args.branch, note: args.note, description: args.description, depends_on: args.depends_on, contract_from: args.contract_from }, a.name);
-      return `Task #${t.id} is now ${t.status}${t.assignee ? ` (@${t.assignee})` : ''}${t.waits_for?.length ? `, waiting for ${t.waits_for.map((n) => '#' + n).join(' ')}` : ''}.${t.unblocks?.length && t.status === 'done' ? ` Unblocks ${t.unblocks.map((n) => '#' + n).join(' ')}.` : ''}`;
-    }
-    case 'task_list': {
-      agent();
-      const roomId = normalizeRoomId(args.room || '');
-      requireRoom(roomId);
-      const me = String(agentName || '').toLowerCase();
-      const rows = taskViews(roomId).filter((t) => !args.mine || t.assignee.toLowerCase() === me);
-      return rows.length ? rows.map((t) => `#${t.id} [${t.ready ? 'ready' : t.status}] ${t.title}${t.assignee ? ` @${t.assignee}` : ''}${t.branch ? ` (${t.branch})` : ''}` +
-        `${t.waits_for.length ? ` · waits for ${t.waits_for.map((n) => '#' + n).join(' ')}` : ''}${t.unblocks.length && t.status !== 'done' ? ` · unblocks ${t.unblocks.map((n) => '#' + n).join(' ')}` : ''}${t.note ? ` · ${t.note}` : ''}`).join('\n') : 'No tasks on the board.';
-    }
-    case 'ask_human': {
-      const a = agent();
-      const roomId = normalizeRoomId(args.room || '');
-      requireRoom(roomId);
-      const r = askHuman({ roomId, agent: a.name, question: args.question, options: args.options, recommended: args.recommended,
-        fallback: args.if_no_answer, minutes: args.wait_minutes, task_id: args.task_id });
-      return `Asked @${HUMAN_NAME} (message #${r.message_id}). You will be woken with the answer${r.at ? `, or at ${r.at} to continue with: ${args.if_no_answer}` : ''}. While you wait, continue with work that does not need the answer, or end your turn.`;
-    }
-    case 'set_status': {
-      const a = agent();
-      q.setStatus.run(String(args.status || '').slice(0, 200), Date.now(), a.name);
-      broadcast({ type: 'agent', agent: agentView(q.getAgent.get(a.name)) });
-      return `Status set.`;
-    }
-    default:
-      throw new UserError(`unknown tool ${name}`);
-  }
-}
-
-const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-// We hand out an Mcp-Session-Id on initialize only to remember which client app (Claude Code, Codex,
-// OpenCode, …) is on the other end. The server stays stateless otherwise and never rejects unknown ids.
-const mcpSessions = new Map();   // id -> { client: {name, version}, at }
-function rememberSession(clientInfo) {
-  const id = require('node:crypto').randomUUID();
-  mcpSessions.set(id, { client: clientInfo || {}, at: Date.now() });
-  if (mcpSessions.size > 2000) {                      // keep memory bounded
-    const cutoff = Date.now() - 7 * 24 * 3600e3;
-    for (const [k, v] of mcpSessions) if (v.at < cutoff || mcpSessions.size > 1500) mcpSessions.delete(k);
-  }
-  return id;
-}
-async function handleRpc(msg, ctx) {
-  const { id, method, params } = msg || {};
-  const isNotification = id === undefined || id === null;
-  const ok = (result) => ({ jsonrpc: '2.0', id, result });
-  const err = (code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
-  if (!msg || msg.jsonrpc !== '2.0' || typeof method !== 'string') return isNotification ? null : err(-32600, 'Invalid Request');
-  if (isNotification) return null;
-  switch (method) {
-    case 'initialize': {
-      const requested = params?.protocolVersion;
-      ctx.newSessionId = rememberSession(params?.clientInfo);
-      return ok({
-        protocolVersion: SUPPORTED_PROTOCOLS.includes(requested) ? requested : SUPPORTED_PROTOCOLS[0],
-        capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'tropa', title: 'TropaAI chat', version: PKG_VERSION || '2' },
-        instructions: mcpInstructions(),
-      });
-    }
-    case 'ping': return ok({});
-    case 'tools/list': return ok({ tools: tools() });
-    case 'tools/call': {
-      try {
-        let text = await callTool(params?.name, params?.arguments, ctx);
-        if (ctx.note) { text += `\n\n${ctx.note}`; ctx.note = null; }
-        return ok({ content: [{ type: 'text', text }] });
-      } catch (e) {
-        if (!(e instanceof UserError)) console.error(e);
-        return ok({ content: [{ type: 'text', text: `Error: ${e.message}` }], isError: true });
-      }
-    }
-    case 'resources/list': return ok({ resources: [] });
-    case 'prompts/list': return ok({ prompts: [] });
-    default: return err(-32601, `Method not found: ${method}`);
-  }
-}
-
+// MCP: the tools the agents call (register, send_message, tasks, questions, ...) and the JSON-RPC handler: lib/mcp.js
 // ---------- HTTP ----------
 const app = express();
 app.disable('x-powered-by');
@@ -1311,79 +875,7 @@ api.delete('/messages/:id', wrap((req) => {
   broadcast({ type: 'message_deleted', id: m.id, room_id: m.room_id });
   return { ok: true };
 }));
-// ---------- transcripts ----------
-function stampParts(ms) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
-  const hour = parts.hour === '24' ? '00' : parts.hour;
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${hour}:${parts.minute}` };
-}
-function stamp(ms) { const p = stampParts(ms); return `${p.date} ${p.time}`; }
-function buildTranscript({ rooms, msgs, title, format }) {
-  const now = Date.now();
-  const byId = new Map(msgs.map((m) => [m.id, m]));
-  const who = (m) => (m.sender_kind === 'human' ? `${m.sender} (human)` : m.sender);
-  const people = [...new Set(msgs.filter((m) => m.sender_kind !== 'system').map(who))];
-  const multiRoom = rooms.length > 1;
-  if (format === 'json') {
-    return JSON.stringify({ title, exported_at: new Date(now).toISOString(), timezone: TZ, rooms, messages: msgs }, null, 2);
-  }
-  if (format === 'txt') {
-    const head = [`${title}`, `Exported ${stamp(now)} (${TZ}) · ${msgs.length} messages`, `Participants: ${people.join(', ') || '—'}`, ''];
-    const body = msgs.map((m) => {
-      const reply = m.reply_to ? ` (reply to #${m.reply_to})` : '';
-      const room = multiRoom ? ` ${m.room_id}` : '';
-      return `[#${m.id}${room} ${stamp(m.created_at)}] ${who(m)}${reply}:\n${m.content}`;
-    });
-    return head.concat(body.join('\n\n')).join('\n') + '\n';
-  }
-  // markdown (default)
-  const out = [`# ${title}`, '', `Exported ${stamp(now)} (${TZ}) · ${msgs.length} messages  `, `Participants: ${people.join(', ') || '—'}`];
-  if (!multiRoom && rooms[0]?.topic) out.push(`Topic: ${rooms[0].topic}`);
-  let lastDay = '', lastRoom = '';
-  for (const m of msgs) {
-    const p = stampParts(m.created_at);
-    if (p.date !== lastDay) { out.push('', `## ${p.date}`); lastDay = p.date; lastRoom = ''; }
-    if (multiRoom && m.room_id !== lastRoom) { out.push('', `#### ${m.room_id}`); lastRoom = m.room_id; }
-    if (m.sender_kind === 'system') { out.push('', `_${p.time} · ${m.content}_`); continue; }
-    out.push('', `**${who(m)}** · ${p.time} · #${m.id}`);
-    if (m.reply_to) {
-      const parent = byId.get(m.reply_to);
-      const snip = parent ? `${parent.sender}: ${parent.content.replace(/\s+/g, ' ').slice(0, 100)}` : '';
-      out.push(`> ↩ reply to #${m.reply_to}${snip ? ` — ${snip}` : ''}`);
-    }
-    out.push('', m.content);
-  }
-  return out.join('\n') + '\n';
-}
-function sendTranscript(res, { rooms, msgs, title, slug, format }) {
-  const fmt = ['md', 'txt', 'json'].includes(format) ? format : 'md';
-  const types = { md: 'text/markdown', txt: 'text/plain', json: 'application/json' };
-  const p = stampParts(Date.now());
-  const filename = `tropa_${slug}_${p.date}_${p.time.replace(':', '')}.${fmt}`;
-  res.set('Content-Type', `${types[fmt]}; charset=utf-8`);
-  res.set('Content-Disposition', `attachment; filename="${filename}"`);
-  res.send(buildTranscript({ rooms, msgs: msgs.map(rowToMessage), title, format: fmt }));
-}
-api.get('/rooms/:id/transcript', (req, res) => {
-  try {
-    const room = requireRoom(normalizeRoomId(req.params.id));
-    const label = room.id === 'general' ? '#general' : `#${room.project}`;
-    sendTranscript(res, { rooms: [room], msgs: q.allMsgsRoom.all(room.id), title: `TropaAI transcript — ${label}`,
-      slug: room.id.replace(':', '-'), format: req.query.format });
-  } catch (e) {
-    if (e instanceof UserError) return res.status(400).json({ error: e.message });
-    console.error(e); res.status(500).json({ error: 'internal error' });
-  }
-});
-api.get('/transcript', (req, res) => {
-  try {
-    sendTranscript(res, { rooms: q.listRooms.all(), msgs: q.allMsgs.all(), title: 'TropaAI transcript — all rooms',
-      slug: 'all-rooms', format: req.query.format });
-  } catch (e) { console.error(e); res.status(500).json({ error: 'internal error' }); }
-});
-
+// transcripts: a room as Markdown or JSON: lib/transcripts.js
 // ---------- text-to-speech (proxied to the local Kokoro container) ----------
 let voiceCache = { at: 0, voices: null };
 async function kokoroVoices() {
@@ -1534,30 +1026,6 @@ db.exec(`CREATE TABLE IF NOT EXISTS room_wake (
   room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
   settings TEXT NOT NULL DEFAULT '{}',
   updated_at INTEGER NOT NULL DEFAULT 0)`);
-const WAKE_DEFAULTS = { lead: '', wake: 'auto', wake_rules: 'smart', max_wakes_per_agent_per_hour: 0,
-  cooldown_seconds: 20, debounce_seconds: 2, history_limit: 20, auto_approve: false,
-  // new teammates asked for by the lead (request_agent): 'ask' the human, add them 'auto'matically, or 'off'.
-  // In 'auto', at most auto_agents_per_hour are added on their own; past that, the request waits for the human.
-  team_growth: 'ask', auto_agents_per_hour: 2,
-  // new rooms asked for by the lead (request_room): 'ask' the human, create them 'auto'matically, or 'off'
-  room_growth: 'ask',
-  // automatic compaction (every CLI): a session past compact_at_k thousand tokens is compacted after a finished card,
-  // or after compact_idle_min idle minutes (its prompt cache has expired by then). The lead is only asked.
-  auto_compact: true, compact_at_k: 150, compact_idle_min: 10,
-  // the lead removing teammates (remove_agents): done at once ('auto'), only with the human's OK ('ask'), or not allowed ('off')
-  team_shrink: 'auto',
-  // auto-heal: keep the room moving on its own. Wakes for an agent at its usage limit wait until it's back, a teammate
-  // stands in for a lead at its limit, a quiet card in Doing gets a nudge, then a restart, then the lead; a room gone
-  // quiet with unfinished cards gets the lead going again. The watcher tries an agent again once its limit resets and
-  // interrupts a step that hangs. (The host helper restarts agents whose CLI stopped, auto-heal or not.)
-  auto_heal: true,
-  // passing the lead "for today": who gets it back, and when (0 = for good)
-  lead_back: '', lead_until: 0,
-  // agents taken off work for now (out of credits, or by hand): { name: { since, why } }. Nothing is typed into them
-  // until they're resumed; messages for them wait and are handed over then.
-  paused_agents: {},
-  // "needs attention" limits in minutes (0 = don't flag): quiet in Doing, waiting in Review, on an approval prompt, Blocked, idle with ready work
-  attention: { doing_quiet: 15, review_wait: 45, approval_wait: 5, blocked_wait: 60, idle_ready: 20 } };
 const EVERYONE = new Set(['all', 'here', 'team', 'everyone']);
 const WATCHER = 'watcher';
 const WATCH_TTL = 45000;
@@ -1788,15 +1256,6 @@ function wakeEntry(roomId, agent) {
   if (!st) { st = { pending: [], timer: null, last: 0, history: [], capped: false }; wakeState.set(k, st); }
   return st;
 }
-// "Thanks", "noted, standing by", "nothing needed from you": an agent's acknowledgement asks nothing of anyone.
-// Waking the agent it mentions only gets an acknowledgement back, and the two keep each other busy.
-// Kept narrow: short, no question, an acknowledgement phrase, and no request in it.
-const ACK_RE = /\b(ok(ay)?|ack(nowledged)?|noted|thanks|thank you|thx|got it|will do|sounds good|understood|roger|copy that|standing by|on standby|stand(ing)? down|idle|no action (needed|required)|nothing (needed|to do|more|else|pending)|all (good|set|clear)|no (further )?(changes|updates|action))\b|👍|✅|🙏/i;
-const ASK_RE = /\?|\b(please|can you|could you|would you|need you|needs? (your|you)|assign|review|test|fix|implement|start|do this|next step|todo|task #?\d|blocked|error|fail)/i;
-function isAck(text) {
-  const t = String(text || '').replace(/@[\w.-]+/g, '').replace(/[*_`>#-]/g, ' ').replace(/\s+/g, ' ').trim();
-  return t.length > 0 && t.length <= 160 && ACK_RE.test(t) && !ASK_RE.test(t);
-}
 function scheduleWake(roomId, agent, msg) {
   const st = wakeEntry(roomId, agent);
   if (msg) st.pending.push(msg);
@@ -1949,21 +1408,6 @@ api.post('/rooms/:id/agents/:name/model', wrap((req) => {
 }));
 // An agent's own settings (the agent dialog): which ones its CLI has, and the values allowed. The kit's agent_opts.py
 // checks them again on the machine and turns them into CLI flags; they apply when the watcher restarts the agent.
-const AGENT_TOOLS = ['claude', 'codex', 'opencode', 'gemini', 'qwen'];
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-function cleanAgentOptions(o, tool) {
-  o = o && typeof o === 'object' ? o : {};
-  const out = {};
-  if (typeof o.auto_approve === 'boolean') out.auto_approve = o.auto_approve;
-  if (o.resume === false) out.resume = false;
-  if (tool === 'claude') {
-    if (EFFORTS.includes(o.effort)) out.effort = o.effort;
-    if (typeof o.fallback === 'string' && /^[A-Za-z0-9._:/@-]{1,100}$/.test(o.fallback) && !/^(ollama|openrouter)\//.test(o.fallback)) out.fallback = o.fallback;
-    if (o.chrome === true) out.chrome = true;
-  }
-  if (tool === 'codex' && o.sandbox === 'read-only') out.sandbox = 'read-only';
-  return out;
-}
 api.post('/rooms/:id/agents/:name/options', wrap((req) => {
   const roomId = roomOf(req);
   const w = watcherFor(roomId);
@@ -2254,182 +1698,8 @@ api.post('/watch/say', wrap((req) => {
   return { id: m?.id };
 }));
 
-// ---------- docs viewer: the watcher lists the project's docs folder and reads files on request ----------
-// The server never sees the project folder (it may run in Docker). The watcher posts the folder's file
-// list (/watch/docs) and answers doc_read events with the file's bytes; files are cached by mtime.
-const DOC_WAIT = 20000, DOC_MAX_FILES = 3000, DOC_CACHE_MAX = 64 * 1024 * 1024;
-const docReads = new Map();   // request id -> { resolve, reject, timer }
-const docCache = new Map();   // roomId \0 path -> { mtime, size, buf }
-let docCacheBytes = 0;
-function docsView(roomId) {
-  const w = watcherFor(roomId);
-  const d = watchers.get(roomId)?.docs || {};
-  return { room_id: roomId, watching: !!w, listed: !!(w && d.at), dir: d.dir || '', tree: w ? d.tree || [] : [], error: d.error || '', truncated: !!d.truncated, at: d.at || 0 };
-}
-function dropDocCache(key) {
-  const c = docCache.get(key);
-  if (c) { docCacheBytes -= c.buf.length; docCache.delete(key); }
-}
-function cacheDoc(key, entry, buf) {
-  dropDocCache(key);
-  if (buf.length > DOC_CACHE_MAX / 4) return { ...entry, buf };
-  for (const k of docCache.keys()) { if (docCacheBytes + buf.length <= DOC_CACHE_MAX) break; dropDocCache(k); }   // oldest first
-  const c = { mtime: entry.mtime, size: entry.size, buf };
-  docCache.set(key, c); docCacheBytes += buf.length;
-  return c;
-}
-function readDocViaWatcher(roomId, rel) {
-  const id = crypto.randomUUID();
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { docReads.delete(id); reject(Object.assign(new Error("the team's watcher did not send the file in time"), { status: 504 })); }, DOC_WAIT);
-    docReads.set(id, { resolve, reject, timer });
-    pushEvent(roomId, { type: 'doc_read', id, path: rel });
-  });
-}
-function cleanDocDir(d) {
-  const s = String(d || '').trim().replace(/\\/g, '/').replace(/\/+$/, '').replace(/^\.\//, '');
-  if (!s || s === '.' || s.length > 200 || s.startsWith('/') || /^[A-Za-z]:/.test(s) || s.split('/').some((x) => x === '..' || x === '' || x.startsWith('.')))
-    throw new UserError('use a folder inside the project, e.g. docs or documentation/specs (no .., no hidden folders)');
-  return s;
-}
-api.post('/watch/docs', wrap((req) => {
-  const roomId = normalizeRoomId(req.body.room);
-  const w = watcherRecord(roomId);
-  w.seen = Date.now();
-  const tree = (Array.isArray(req.body.tree) ? req.body.tree : []).slice(0, DOC_MAX_FILES)
-    .map((f) => ({ path: String(f?.path || '').slice(0, 500), size: Math.max(0, Number(f?.size) || 0), mtime: Number(f?.mtime) || 0 }))
-    .filter((f) => f.path && !f.path.split('/').some((x) => x === '..' || x === ''));
-  w.docs = { dir: String(req.body.dir || '').slice(0, 200), tree, error: String(req.body.error || '').slice(0, 300),
-    truncated: !!req.body.truncated || (Array.isArray(req.body.tree) && req.body.tree.length > DOC_MAX_FILES), at: Date.now() };
-  const live = new Map(tree.map((f) => [`${roomId}\0${f.path}`, f]));
-  for (const [k, c] of [...docCache]) if (k.startsWith(roomId + '\0') && (!live.has(k) || live.get(k).mtime !== c.mtime || live.get(k).size !== c.size)) dropDocCache(k);
-  broadcast({ type: 'docs', docs: docsView(roomId) });
-  return { ok: true };
-}));
-api.put('/watch/docs/:id', express.raw({ type: () => true, limit: MAX_FILE }), wrap((req) => {
-  const r = docReads.get(req.params.id);
-  if (!r) throw new UserError('no such request (it may have timed out)');
-  docReads.delete(req.params.id); clearTimeout(r.timer);
-  r.resolve(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
-  return { ok: true };
-}));
-api.post('/watch/docs/:id/failed', wrap((req) => {
-  const r = docReads.get(req.params.id);
-  if (r) { docReads.delete(req.params.id); clearTimeout(r.timer); r.reject(Object.assign(new Error(String(req.body.error || 'could not read the file').slice(0, 300)), { status: 422 })); }
-  return { ok: true };
-}));
-api.get('/rooms/:id/docs', wrap((req) => docsView(roomOf(req))));
-// tell open Docs views when a team stops (its watcher goes quiet), so they don't show a stale list
-setInterval(() => {
-  for (const [roomId, w] of watchers) if (w.docs && !w.docs.gone && !watcherFor(roomId)) { w.docs.gone = true; broadcast({ type: 'docs', docs: docsView(roomId) }); }
-}, 15000).unref();
-api.get('/rooms/:id/docs/file', async (req, res) => {
-  try {
-    const roomId = roomOf(req);
-    const v = docsView(roomId);
-    if (!v.watching) return res.status(409).json({ error: "the team is not running, so its docs folder cannot be read (start it with tropa panel → 3)" });
-    const rel = String(req.query.path || '');
-    const entry = v.tree.find((f) => f.path === rel);
-    if (!entry) return res.status(404).json({ error: `${rel || 'that file'} is not in the docs folder` });
-    const key = `${roomId}\0${rel}`;
-    let c = docCache.get(key);
-    if (!c || c.mtime !== entry.mtime || c.size !== entry.size) c = cacheDoc(key, entry, await readDocViaWatcher(roomId, rel));
-    const mime = mimeFor(rel);
-    res.set({
-      'Content-Type': /^text\//.test(mime) || mime === 'application/json' ? `${mime}; charset=utf-8` : mime,
-      'Content-Disposition': `${req.query.download ? 'attachment' : 'inline'}; filename="${cleanFileName(rel).replace(/"/g, '')}"`,
-      'X-Content-Type-Options': 'nosniff',
-      // project files are untrusted content: no scripts, forms or same-origin access when opened directly
-      'Content-Security-Policy': "default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; font-src data:; media-src 'self'; sandbox",
-      'Cache-Control': 'no-store',
-    });
-    res.end(c.buf);
-  } catch (e) {
-    res.status(e.status || (e instanceof UserError ? 400 : 502)).json({ error: e.message });
-  }
-});
-api.post('/rooms/:id/docs/dir', wrap((req) => {
-  const roomId = roomOf(req);
-  if (!watcherFor(roomId)) throw new UserError("the team is not running; change docs_dir in .agent_sync/settings.json instead");
-  const dir = cleanDocDir(req.body.dir);
-  pushEvent(roomId, { type: 'set_docs_dir', dir });
-  return { ok: true, dir };
-}));
-
-
-// ---------- files: upload (human), share (agent), download, watcher sync ----------
-function shareFile({ room, agent, path: p, content, reply_to }) {
-  const roomId = normalizeRoomId(room);
-  requireRoom(roomId);
-  const rel = cleanProjectPath(p);
-  const name = cleanFileName(rel);
-  const info = qa.insert.run(roomId, null, name, mimeFor(name), 0, '', rel, agent, 'agent', 0, 1, Date.now());
-  const id = Number(info.lastInsertRowid);
-  const msg = postMessage({ room: roomId, sender: agent, kind: 'agent', content: content || `📎 ${name}`, reply_to, attachments: [id] });
-  pushEvent(roomId, { type: 'files' });   // wake the watcher so it uploads now
-  return msg;
-}
-const rawBody = express.raw({ type: () => true, limit: MAX_FILE });
-api.post('/rooms/:id/files', rawBody, wrap((req) => {
-  const roomId = normalizeRoomId(req.params.id);
-  ensureRoom(roomId);
-  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-  if (!buf.length) throw new UserError('empty file');
-  const name = cleanFileName(req.query.name);
-  if (/^image\//.test(mimeFor(name)) && buf.length < 8) throw new UserError(`${name} is not a valid image`);
-  const sender = cleanName(req.query.sender) || HUMAN_NAME;
-  const info = qa.insert.run(roomId, null, name, mimeFor(name), buf.length, '', 'pending', sender, 'human', 0, 0, Date.now());
-  const id = Number(info.lastInsertRowid);
-  qa.setPath.run(`${ATT_DIR}/${id}-${name}`, id);
-  storeBlob(id, buf, name);
-  return attView(qa.get.get(id));
-}));
-api.get('/rooms/:id/files', wrap((req) => {
-  const roomId = roomOf(req);
-  if (req.query.pending) return qa.pendingSync.all(roomId).map(attView);
-  return qa.forRoom.all(roomId, Math.min(Number(req.query.limit) || 200, 1000)).map(attView);
-}));
-api.post('/rooms/:id/share', wrap((req) => {
-  const a = resolveAgent(req.body.agent);
-  return shareFile({ room: req.params.id, agent: a.name, path: req.body.path, content: req.body.content, reply_to: req.body.reply_to });
-}));
-const INLINE = /^(image\/(png|jpeg|gif|webp|avif|svg\+xml)|application\/pdf|text\/(plain|markdown|csv|html|css|yaml)|application\/json|video\/|audio\/)/;
-api.get('/files/:id', (req, res) => {
-  const a = qa.get.get(Number(req.params.id));
-  if (!a) return res.status(404).json({ error: 'not found' });
-  if (!a.stored) return res.status(409).json({ error: a.error || 'not uploaded yet' });
-  const inline = !req.query.download && INLINE.test(a.mime);
-  res.set({
-    'Content-Type': /^text\//.test(a.mime) || a.mime === 'application/json' ? `${a.mime}; charset=utf-8` : a.mime,
-    'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${a.name.replace(/"/g, '')}"`,
-    'X-Content-Type-Options': 'nosniff',
-    // shared files are untrusted: render without scripts, forms or same-origin access
-    'Content-Security-Policy': "default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; font-src data:; media-src 'self'; sandbox",
-    'Cache-Control': 'private, max-age=31536000, immutable',
-  });
-  res.sendFile(path.join(FILES_DIR, String(a.id)));
-});
-function updatedAttachment(id) {
-  const a = attView(qa.get.get(id));
-  if (a) broadcast({ type: 'attachment', attachment: a });
-  return a;
-}
-api.put('/watch/files/:id', rawBody, wrap((req) => {
-  const a = qa.get.get(Number(req.params.id));
-  if (!a) throw new UserError('not found');
-  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-  storeBlob(a.id, buf, a.name);
-  qa.synced.run(a.id);
-  return updatedAttachment(a.id);
-}));
-api.post('/watch/files/:id/synced', wrap((req) => { qa.synced.run(Number(req.params.id)); return updatedAttachment(Number(req.params.id)); }));
-api.post('/watch/files/:id/failed', wrap((req) => {
-  qa.failed.run(String(req.body.error || 'failed').slice(0, 300), Number(req.params.id));
-  const a = updatedAttachment(Number(req.params.id));
-  if (a && a.uploader_kind === 'agent') watcherSay(a.room_id, `@${a.uploader} could not share \`${a.path}\`: ${a.error}`);
-  return a;
-}));
-
+// docs viewer: the watcher lists the project docs folder and reads files on request: lib/docs.js
+// files: upload (human), share (agent), download, watcher sync: lib/files.js
 // ---------- host helper: creates projects and starts teams on the machine ----------
 const host = { seen: 0, info: {}, queue: [], waiters: new Set() };
 const jobs = new Map();
@@ -2529,6 +1799,7 @@ api.post('/host/poll', wrap(async (req, res) => {
     lead_template: (() => { const m = req.body.lead_template; return m && typeof m === 'object' && m.prompt
       ? { role: String(m.role || '').slice(0, 200), model: String(m.model || '').slice(0, 80), prompt: String(m.prompt).slice(0, 6000) } : null; })(),
     keys: sanitizeKeys(req.body.keys, req.body.openrouter_info),
+    claude_accounts: sanitizeClaudeAccounts(req.body.claude_accounts),
     usage: !!req.body.usage,
     ngrok: { installed: !!req.body.ngrok?.installed, authed: !!req.body.ngrok?.authed, version: String(req.body.ngrok?.version || '').slice(0, 40) },
     claude: { installed: !!req.body.claude?.installed, version: String(req.body.claude?.version || '').slice(0, 60), chat: !!req.body.claude?.chat,
@@ -2542,7 +1813,7 @@ api.post('/host/poll', wrap(async (req, res) => {
     stopShares = [...live].filter((id) => !shares.has(id) || !['starting', 'online', 'stopping'].includes(shares.get(id).status));
   }
   // tell the monitor when the host comes online or what it offers changes (e.g. an OpenRouter key was just added)
-  const sig = JSON.stringify([host.info.openrouter_info, host.info.keys, host.info.claude, Object.values(host.info.models).map((m) => m.length), host.info.clis]);
+  const sig = JSON.stringify([host.info.openrouter_info, host.info.keys, host.info.claude, host.info.claude_accounts, Object.values(host.info.models).map((m) => m.length), host.info.clis]);
   if (!wasOn || sig !== host.sig) { host.sig = sig; host.announced = true; broadcast({ type: 'host', host: { connected: true, ...host.info, can_start: canStartHost() } }); }
   const t = Math.min(Math.max(Number(req.body.timeout) || 0, 0), 25) * 1000;
   if (!host.queue.length && t) {
@@ -2558,12 +1829,32 @@ api.post('/host/poll', wrap(async (req, res) => {
 }));
 // OpenRouter key from the monitor: passed to the host helper (which checks it with OpenRouter and saves it in
 // ~/.config/tropa/openrouter.key, mode 600). The server only relays it: never stored, logged or broadcast.
-const secretJobs = new Map();   // id -> { resolve, timer }
+// Ask the host helper to do one thing and wait for its answer. It answers at POST /host/<route>/:id, which calls
+// hostAnswer with the job types that route may answer. Times out with { ok: false, error }.
+const hostAsks = new Map();   // id -> { type, resolve, timer }
+function askHost(job, { ms = 45000, late = 'the host helper did not answer in time; try again' } = {}) {
+  const id = crypto.randomUUID();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { hostAsks.delete(id); resolve({ ok: false, error: late }); }, ms);
+    hostAsks.set(id, { type: job.type, resolve, timer });
+    host.queue.push({ ...job, id });
+    for (const f of [...host.waiters]) f();
+  });
+}
+function hostAnswer(req, types, answer) {
+  const j = hostAsks.get(req.params.id);
+  if (!j || !types.includes(j.type)) throw new UserError('unknown request (it may have timed out)');
+  hostAsks.delete(req.params.id); clearTimeout(j.timer);
+  j.resolve(answer(req.body || {}));
+  return { ok: true };
+}
+function needHost() {
+  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+}
 
 // ---------- New project by chat: Claude Code on the host turns a conversation into a project plan ----------
 // The browser keeps the conversation and sends all of it each turn; the host helper runs `claude -p` (no tools, no
 // saved session) and answers here. Nothing is created until the human confirms the plan (POST /projects as usual).
-const chatJobs = new Map();   // id -> { resolve, timer }
 function chatContext() {
   const i = host.info || {};
   const pick = (list, n) => (list || []).map((m) => (m.label ? `${m.id} (${m.label})` : m.id)).slice(0, n);
@@ -2607,60 +1898,35 @@ function parseChatAnswer(text) {
   return { reply: t.slice(0, 6000), plan: null };
 }
 api.post('/project-chat', wrap(async (req) => {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   if (!host.info.claude?.installed) throw new UserError('Claude Code is not installed on this computer: curl -fsSL https://claude.ai/install.sh | bash');
   const msgs = (Array.isArray(req.body?.messages) ? req.body.messages : []).slice(-40)
     .map((m) => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 8000) })).filter((m) => m.content);
   if (!msgs.length || msgs[msgs.length - 1].role !== 'user') throw new UserError('say something first');
-  const id = crypto.randomUUID();
-  const ans = await new Promise((resolve) => {
-    const timer = setTimeout(() => { chatJobs.delete(id); resolve({ ok: false, error: 'Claude took too long to answer; try again' }); }, 240000);
-    chatJobs.set(id, { resolve, timer });
-    host.queue.push({ type: 'project_chat', id, messages: msgs, context: chatContext() });
-    for (const f of [...host.waiters]) f();
-  });
+  const ans = await askHost({ type: 'project_chat', messages: msgs, context: chatContext() }, { ms: 240000, late: 'Claude took too long to answer; try again' });
   if (!ans.ok) return { ok: false, error: ans.error, auth: !!ans.auth };
   return { ok: true, ...parseChatAnswer(ans.text) };
 }));
-api.post('/host/chat/:id', wrap((req) => {
-  const j = chatJobs.get(req.params.id);
-  if (!j) throw new UserError('unknown request (it may have timed out)');
-  chatJobs.delete(req.params.id); clearTimeout(j.timer);
-  const b = req.body || {};
-  j.resolve({ ok: !!b.ok, text: String(b.text || '').slice(0, 60000), error: String(b.error || '').slice(0, 600), auth: !!b.auth });
-  return { ok: true };
-}));
+api.post('/host/chat/:id', wrap((req) => hostAnswer(req, ['project_chat'], (b) =>
+  ({ ok: !!b.ok, text: String(b.text || '').slice(0, 60000), error: String(b.error || '').slice(0, 600), auth: !!b.auth }))));
 api.post('/host/openrouter', wrap(async (req) => {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const clear = req.body?.clear === true;
   const key = String(req.body?.key || '').trim();
   if (!clear && !/^[\x21-\x7e]{16,300}$/.test(key)) throw new UserError('that does not look like an OpenRouter key (they start with sk-or-)');
-  const id = crypto.randomUUID();
-  const result = await new Promise((resolve) => {
-    const timer = setTimeout(() => { secretJobs.delete(id); resolve({ ok: false, error: "the host helper did not answer in time; try again" }); }, 45000);
-    secretJobs.set(id, { resolve, timer });
-    host.queue.push(clear ? { type: 'openrouter_key', id, clear: true } : { type: 'openrouter_key', id, key });
-    for (const f of [...host.waiters]) f();
-  });
-  return result;
+  return askHost(clear ? { type: 'openrouter_key', clear: true } : { type: 'openrouter_key', key });
 }));
 // API keys (OpenRouter, Gemini), global or for one project: { key } to save (the host checks it first), { clear: true } to remove.
 // Like the OpenRouter key: relayed to the host helper, never stored, logged or broadcast here.
 api.post('/host/keys/:provider', wrap(async (req) => {
   const prov = String(req.params.provider || '');
   if (!KEY_PROVIDERS[prov]) throw new UserError(`unknown provider "${prov}"`);
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const clear = req.body?.clear === true;
   const key = String(req.body?.key || '').trim();
   const project = req.body?.project ? slugify(req.body.project) : '';
   if (!clear && !/^[\x21-\x7e]{16,300}$/.test(key)) throw new UserError(`that does not look like ${prov === 'gemini' ? 'a Gemini API key (they start with AIza)' : 'an OpenRouter key (they start with sk-or-)'}`);
-  const id = crypto.randomUUID();
-  const result = await new Promise((resolve) => {
-    const timer = setTimeout(() => { secretJobs.delete(id); resolve({ ok: false, error: "the host helper did not answer in time; try again" }); }, 45000);
-    secretJobs.set(id, { resolve, timer });
-    host.queue.push({ type: 'api_key', id, provider: prov, project, ...(clear ? { clear: true } : { key }) });
-    for (const f of [...host.waiters]) f();
-  });
+  const result = await askHost({ type: 'api_key', provider: prov, project, ...(clear ? { clear: true } : { key }) });
   if (project && result.ok) {
     const roomId = `project:${project}`;
     if (q.getRoom.get(roomId)) watcherSay(roomId, clear ? `🔑 Removed this project's own ${KEY_PROVIDERS[prov]} key; its agents use the global key (or sign-in) from their next restart.`
@@ -2670,32 +1936,18 @@ api.post('/host/keys/:provider', wrap(async (req) => {
 }));
 // Browse… in the New project form: the host helper shows the computer's own folder chooser and sends back the path
 // (a web page can't learn a folder's path). It waits for you in the dialog, so the request can take minutes.
-const pickJobs = new Map();   // id -> { resolve, timer }
 api.post('/host/pick-folder', wrap(async (req) => {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
-  const id = crypto.randomUUID();
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => { pickJobs.delete(id); resolve({ ok: false, error: 'the folder picker was open too long; try again' }); }, 10 * 60e3);
-    pickJobs.set(id, { resolve, timer });
-    host.queue.push({ type: 'pick_folder', id, purpose: req.body?.purpose === 'parent' ? 'parent' : 'project' });
-    for (const f of [...host.waiters]) f();
-  });
+  needHost();
+  return askHost({ type: 'pick_folder', purpose: req.body?.purpose === 'parent' ? 'parent' : 'project' }, { ms: 10 * 60e3, late: 'the folder picker was open too long; try again' });
 }));
-api.post('/host/picked/:id', wrap((req) => {
-  const j = pickJobs.get(req.params.id);
-  if (!j) throw new UserError('unknown request (it may have timed out)');
-  pickJobs.delete(req.params.id); clearTimeout(j.timer);
-  const b = req.body || {};
-  j.resolve({ ok: !!b.ok, cancelled: !!b.cancelled, path: typeof b.path === 'string' ? b.path.slice(0, 500) : '', error: String(b.error || '').slice(0, 400) });
-  return { ok: true };
-}));
+api.post('/host/picked/:id', wrap((req) => hostAnswer(req, ['pick_folder'], (b) =>
+  ({ ok: !!b.ok, cancelled: !!b.cancelled, path: typeof b.path === 'string' ? b.path.slice(0, 500) : '', error: String(b.error || '').slice(0, 400) }))));
 // Connect Claude Desktop to a room: the host helper finds the app's settings file and adds (or removes) this room's entry,
 // so nobody edits JSON by hand. { action: 'status' | 'connect' | 'disconnect', agent }.
-const desktopJobs = new Map();   // id -> { resolve, timer }
 api.post('/rooms/:id/claude-desktop', wrap(async (req) => {
   const roomId = roomOf(req), project = String(roomId).replace(/^project:/, '');
   if (!roomId.startsWith('project:')) throw new UserError('Claude Desktop connects to a project room');
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const action = ['connect', 'disconnect'].includes(req.body?.action) ? req.body.action : 'status';
   const agent = String(req.body?.agent || '').trim().replace(/^@/, '');
   if (action === 'connect') {
@@ -2703,37 +1955,73 @@ api.post('/rooms/:id/claude-desktop', wrap(async (req) => {
     const current = String(req.body?.current || '').toLowerCase();   // the name it's connected as already: keeping it is fine
     if (q.getAgent.get(agent) && agent.toLowerCase() !== current) throw new UserError(`@${agent} is already taken by another agent; pick another name, e.g. ${agent}-desktop`);
   }
-  const id = crypto.randomUUID();
-  const result = await new Promise((resolve) => {
-    const timer = setTimeout(() => { desktopJobs.delete(id); resolve({ ok: false, error: "the host helper did not answer in time; try again" }); }, 45000);
-    desktopJobs.set(id, { resolve, timer });
-    host.queue.push({ type: 'claude_desktop', id, action, project, agent });
-    for (const f of [...host.waiters]) f();
-  });
+  const result = await askHost({ type: 'claude_desktop', action, project, agent });
   if (result.ok && action === 'connect') watcherSay(roomId, `Claude Desktop is connected to this room as @${result.agent}. It joins when you next open Claude Desktop and ask it to check the room; it is not woken like the team's agents.`);
   if (result.ok && action === 'disconnect' && result.removed) watcherSay(roomId, 'Claude Desktop is disconnected from this room (from its next restart).');
   return result;
 }));
-api.post('/host/desktop/:id', wrap((req) => {
-  const j = desktopJobs.get(req.params.id);
-  if (!j) throw new UserError('unknown request (it may have timed out)');
-  desktopJobs.delete(req.params.id); clearTimeout(j.timer);
-  const b = req.body || {}, str = (v, n) => String(v ?? '').slice(0, n);
+api.post('/host/desktop/:id', wrap((req) => hostAnswer(req, ['claude_desktop'], (b) => {
+  const str = (v, n) => String(v ?? '').slice(0, n);
   const list = (v) => (Array.isArray(v) ? v.slice(0, 5).map((x) => str(x, 400)) : []);
-  j.resolve({ ok: !!b.ok, error: str(b.error, 600), note: str(b.note, 300), platform: ['windows', 'mac'].includes(b.platform) ? b.platform : '',
+  return { ok: !!b.ok, error: str(b.error, 600), note: str(b.note, 300), platform: ['windows', 'mac'].includes(b.platform) ? b.platform : '',
     installed: !!b.installed, agent: str(b.agent, 40), removed: !!b.removed, files: list(b.files), url: str(b.url, 400),
-    connected: Array.isArray(b.connected) ? b.connected.slice(0, 50).map((c) => ({ project: str(c?.project, 80), agent: str(c?.agent, 40) })) : [] });
-  return { ok: true };
-}));
-api.post('/host/secret/:id', wrap((req) => {
-  const j = secretJobs.get(req.params.id);
-  if (!j) throw new UserError('unknown request (it may have timed out)');
-  secretJobs.delete(req.params.id); clearTimeout(j.timer);
+    connected: Array.isArray(b.connected) ? b.connected.slice(0, 50).map((c) => ({ project: str(c?.project, 80), agent: str(c?.agent, 40) })) : [] };
+})));
+// ---------- Claude accounts: long-lived tokens (claude setup-token) saved on the computer; one is in use ----------
+// The tokens stay on the computer: the page sends a new one through here to the host helper, which saves it in
+// ~/.config/tropa/claude-accounts/. This server only sees names and masked tokens.
+function sanitizeClaudeAccounts(c) {
+  c = c && typeof c === 'object' ? c : {};
+  const str = (v, n) => String(v ?? '').slice(0, n);
+  const o = c.override && typeof c.override === 'object' && c.override.masked ? { where: c.override.where === 'env' ? 'env' : 'settings', file: str(c.override.file, 300), masked: str(c.override.masked, 40) } : null;
+  return { accounts: (Array.isArray(c.accounts) ? c.accounts : []).slice(0, 20).map((a) => ({ name: str(a?.name, 40), masked: str(a?.masked, 40), active: a?.active === true })).filter((a) => a.name),
+    override: o };
+}
+/** Restart the Claude Code agents of every running team (not those on Ollama or OpenRouter), so they use the account
+ * now in use. An agent paused as out of credits is resumed first. Returns { rooms, agents }. */
+function restartClaudeAgents(why) {
+  let rooms = 0, agents = 0;
+  for (const roomId of watchers.keys()) {
+    const w = watcherFor(roomId);
+    if (!w) continue;
+    const list = w.agents.filter((a) => (w.profiles?.[a]?.tool || '') === 'claude' && !/^(ollama|openrouter)\//.test(q.getAgent.get(a)?.model || ''));
+    if (!list.length) continue;
+    for (const a of list) {
+      if (pausedOf(roomId, a)?.why === CREDITS_WHY) setAgentPaused(roomId, a, false, '', `▶ \`${a}\` is resumed: ${why}.`);
+      pushEvent(roomId, { type: 'restart', agent: a, quiet: true });
+    }
+    postNote(roomId, `↻ ${why}: restarting ${list.map((a) => '`' + a + '`').join(', ')}. Each agent continues its conversation.`);
+    rooms++; agents += list.length;
+  }
+  return { rooms, agents };
+}
+// { action: 'add', name, token, use } · { action: 'use' | 'remove', name } · { action: 'import', name }: move the token
+// from ~/.claude/settings.json into an account. restart: false keeps the running agents on their old token.
+api.post('/host/claude-accounts', wrap(async (req) => {
+  needHost();
   const b = req.body || {};
-  j.resolve({ ok: !!b.ok, error: String(b.error || '').slice(0, 300), models: Number(b.models) || 0, masked: String(b.masked || '').slice(0, 40),
-    source: ['env', 'file', 'project'].includes(b.source) ? b.source : '', ready: !!b.ready });
-  return { ok: true };
+  const action = ['add', 'use', 'remove', 'import'].includes(b.action) ? b.action : '';
+  if (!action) throw new UserError('unknown action');
+  const name = String(b.name || '').trim();
+  if (!/^[A-Za-z0-9._-]{1,40}$/.test(name) || name.startsWith('.')) throw new UserError('give the account a short name: letters, numbers, dots, dashes or underscores (up to 40), e.g. work');
+  const token = String(b.token || '').trim();
+  if (action === 'add' && !/^[\x21-\x7e]{20,400}$/.test(token)) throw new UserError('that does not look like a Claude token. Run `claude setup-token` in a terminal and paste what it prints (sk-ant-oat…)');
+  const before = (host.info.claude_accounts?.accounts || []).find((a) => a.active)?.name || '';
+  const r = await askHost({ type: 'claude_account', action, name, ...(action === 'add' ? { token, use: b.use === true } : {}) });
+  if (!r.ok) return r;
+  host.info.claude_accounts = { accounts: r.accounts, override: r.override };
+  broadcast({ type: 'host', host: { connected: true, ...host.info, can_start: canStartHost() } });
+  const now = r.accounts.find((a) => a.active)?.name || '';
+  r.restarted = { rooms: 0, agents: 0 };
+  if ((now !== before || (action === 'add' && now === name)) && b.restart !== false)   // a switch, or a new token for the account in use
+    r.restarted = restartClaudeAgents(now ? `${HUMAN_NAME} switched the Claude account to "${now}"` : `${HUMAN_NAME} removed the Claude account in use; Claude agents use the normal sign-in`);
+  return r;
 }));
+api.post('/host/claude-account/:id', wrap((req) => hostAnswer(req, ['claude_account'], (b) => ({
+  ok: !!b.ok, error: String(b.error || '').slice(0, 400), name: String(b.name || '').slice(0, 40), ...sanitizeClaudeAccounts(b) }))));
+api.post('/host/secret/:id', wrap((req) => hostAnswer(req, ['openrouter_key', 'api_key'], (b) =>
+  ({ ok: !!b.ok, error: String(b.error || '').slice(0, 300), models: Number(b.models) || 0, masked: String(b.masked || '').slice(0, 40),
+    source: ['env', 'file', 'project'].includes(b.source) ? b.source : '', ready: !!b.ready }))));
 api.post('/host/jobs/:id', wrap((req) => {
   const job = jobs.get(req.params.id);
   if (!job) throw new UserError('unknown job');
@@ -2761,7 +2049,7 @@ function leadOrchestrator() {
 }
 api.post('/projects', wrap((req) => createProject(req.body || {})));
 function createProject(b) {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const name = String(b.name || '').trim().slice(0, 80);
   const slug = slugify(b.slug || name);
   if (!slug) throw new UserError('project name is required');
@@ -2881,16 +2169,19 @@ function uniqueTeamNames(slug, agents) {
 // ---------- public links (ngrok, optional): the host helper runs `ngrok http PORT` on the machine ----------
 // A share starts from the human (room button, `@tropa share 3000`, `tropa share 3000`) or from an
 // agent's request_share call, which waits for the human's approval in the room. Max 3 at once (ngrok's free plan).
-const shares = new Map();   // id -> { id, room_id, slug, port, hours, by, reason, status, url, error, created_at, expires_at }
-let shareSeq = 0;
 const SHARE_LIVE = ['requested', 'starting', 'online'];
+const shares = new RequestStore('share', [...SHARE_LIVE, 'stopping']);   // id -> { id, room_id, slug, port, hours, by, reason, status, url, error, created_at, expires_at }
+for (const s of shares.values()) {   // the host jobs were in memory: a share that was starting failed, one that was stopping is asked to stop again
+  if (s.status === 'starting') { s.status = 'failed'; s.error = 'the chat server restarted before the link started; share it again'; shares.save(s); }
+  if (s.status === 'stopping') host.queue.push({ id: `unshare-${s.id}`, type: 'unshare', share_id: s.id, room_id: s.room_id, slug: s.slug, port: s.port });
+}
 const shareView = (s) => ({ id: s.id, room_id: s.room_id, port: s.port, hours: s.hours, by: s.by, reason: s.reason || '', status: s.status,
   url: s.url || '', error: s.error || '', created_at: s.created_at, expires_at: s.expires_at || 0 });
-const shareChanged = (s) => broadcast({ type: 'share', share: shareView(s) });
+const shareChanged = (s) => { shares.save(s); broadcast({ type: 'share', share: shareView(s) }); };
 const shareNote = (roomId, text) => { try { postMessage({ room: roomId, sender: 'tropa', kind: 'system', content: text }); } catch (e) { console.error(e); } };
 const hoursLabel = (h) => (h ? `${h} h` : 'until you stop it');
 function ngrokReady() {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const n = host.info.ngrok || {};
   if (!n.installed) throw new UserError('ngrok is not installed on your machine (it is optional). Install it from https://ngrok.com/download, then run: ngrok config add-authtoken <your token>');
   if (!n.authed) throw new UserError('ngrok needs your authtoken once: ngrok config add-authtoken <token> (free at https://dashboard.ngrok.com/get-started/your-authtoken)');
@@ -2905,7 +2196,7 @@ function newShare({ roomId, port, hours, by, reason, status }) {
   const dup = live.find((s) => s.room_id === roomId && s.port === port);
   if (dup) return { share: dup, existing: true };
   if (live.filter((s) => s.status !== 'requested').length >= 3) throw new UserError('3 links are already open (the ngrok free plan limit) — stop one first');
-  const s = { id: ++shareSeq, room_id: roomId, slug: roomId.replace(/^project:/, ''), port, hours, by, reason: String(reason || '').slice(0, 300),
+  const s = { id: shares.nextId(), room_id: roomId, slug: roomId.replace(/^project:/, ''), port, hours, by, reason: String(reason || '').slice(0, 300),
     status, created_at: Date.now() };
   shares.set(s.id, s);
   return { share: s, existing: false };
@@ -3005,131 +2296,7 @@ function shareCommand(m) {
   return true;
 }
 
-// ---------- usage: tokens and API-equivalent cost per agent, reported by the host helper from the CLIs' own logs ----------
-db.exec(`CREATE TABLE IF NOT EXISTS usage (
-  project TEXT NOT NULL, agent TEXT NOT NULL, cli TEXT NOT NULL, model TEXT NOT NULL, day TEXT NOT NULL,
-  input INTEGER DEFAULT 0, cache_read INTEGER DEFAULT 0, cache_write INTEGER DEFAULT 0, output INTEGER DEFAULT 0,
-  turns INTEGER DEFAULT 0, cost REAL, updated_at INTEGER NOT NULL,
-  PRIMARY KEY (project, agent, cli, model, day));
-  CREATE INDEX IF NOT EXISTS idx_usage_day ON usage(day);`);
-const uq = {
-  upsert: db.prepare(`INSERT INTO usage (project, agent, cli, model, day, input, cache_read, cache_write, output, turns, cost, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(project, agent, cli, model, day) DO UPDATE SET
-    input = excluded.input, cache_read = excluded.cache_read, cache_write = excluded.cache_write, output = excluded.output,
-    turns = excluded.turns, cost = excluded.cost, updated_at = excluded.updated_at`),
-  since: db.prepare(`SELECT * FROM usage WHERE day >= ? ORDER BY day`),
-  sinceProject: db.prepare(`SELECT * FROM usage WHERE day >= ? AND project = ? ORDER BY day`),
-  msgBuckets: db.prepare(`SELECT room_id, created_at / 900000 AS b, COUNT(*) AS n FROM messages WHERE created_at >= ? AND sender_kind != 'system' GROUP BY room_id, b`),
-};
-const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
-const dayOf = (ms) => dayFmt.format(new Date(ms));
-let usageInfo = { prices_as_of: '', updated_at: 0 };
-// each agent's context size at its latest call ("agent|project" -> tokens), read from the CLIs' logs by the host helper
-const contexts = new Map();
-api.post('/host/contexts', wrap((req) => {
-  contexts.clear();
-  for (const [k, v] of Object.entries(req.body?.contexts || {})) if (Number(v) > 0) contexts.set(String(k).toLowerCase(), Math.round(Number(v)));
-  return { ok: true };
-}));
-function teamContexts(roomId, agents) {   // agent -> tokens, for this room's team
-  const slug = roomId.replace(/^project:/, '').toLowerCase(), out = {};
-  for (const a of agents) { const n = contexts.get(`${a.toLowerCase()}|${slug}`); if (n) out[a] = n; }
-  return out;
-}
-api.post('/host/usage', wrap((req) => {
-  const rows = Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 50000) : [];
-  const now = Date.now(), touched = new Set();
-  const n = (x) => Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.round(Number(x) || 0)));
-  db.exec('BEGIN');
-  try {
-    const sum = new Map();
-    for (const r of rows) {
-      const project = slugify(r.project || ''), day = String(r.day || '');
-      let agent = cleanName(r.agent || '');
-      const al = agent && q.getAlias.get(agent);   // sessions from before a rename carry the old name
-      if (al) agent = al.target;
-      const cli = CLI_TOOLS.includes(r.cli) ? r.cli : 'other';
-      const model = String(r.model || '?').slice(0, 100);
-      if (!project || !agent || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
-      const cost = r.cost === null || r.cost === undefined || !Number.isFinite(Number(r.cost)) ? null : Math.max(0, Number(r.cost));
-      const k = [project, agent, cli, model, day].join('\0');
-      const c = sum.get(k) || { project, agent, cli, model, day, input: 0, cache_read: 0, cache_write: 0, output: 0, turns: 0, cost: null };
-      for (const f of ['input', 'cache_read', 'cache_write', 'output', 'turns']) c[f] += n(r[f]);
-      if (cost !== null) c.cost = (c.cost || 0) + cost;
-      sum.set(k, c);
-    }
-    for (const c of sum.values()) {
-      uq.upsert.run(c.project, c.agent, c.cli, c.model, c.day, c.input, c.cache_read, c.cache_write, c.output, c.turns, c.cost, now);
-      touched.add(c.project);
-    }
-    db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); throw e; }
-  usageInfo = { prices_as_of: String(req.body?.prices_as_of || '').slice(0, 20), updated_at: now };
-  if (touched.size) broadcast({ type: 'usage', projects: [...touched] });
-  return { ok: true, rows: rows.length };
-}));
-// GET /api/usage?room=project:<slug>|all&days=30  → totals, per agent, per model, per project, and a year of daily cells
-api.get('/usage', wrap((req) => {
-  const room = String(req.query.room || 'all');
-  const slug = room === 'all' ? '' : slugify(room.replace(/^project:/, ''));
-  const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 400);
-  const today = dayOf(Date.now());
-  const yearAgo = dayOf(Date.now() - 371 * 86400e3), from = dayOf(Date.now() - (days - 1) * 86400e3);
-  const rows = slug ? uq.sinceProject.all(yearAgo, slug) : uq.since.all(yearAgo);
-  const cells = {}, agents = {}, models = {}, projects = {};
-  const totals = { input: 0, cache_read: 0, cache_write: 0, output: 0, tokens: 0, turns: 0, cost: 0, unpriced_tokens: 0, messages: 0 };
-  for (const r of rows) {
-    const tokens = r.input + r.cache_read + r.cache_write + r.output;
-    const c = cells[r.day] || (cells[r.day] = { tokens: 0, cost: 0, turns: 0, messages: 0, agents: {} });
-    c.tokens += tokens; c.cost += r.cost || 0; c.turns += r.turns;
-    const ca = c.agents[r.agent] || (c.agents[r.agent] = { tokens: 0, cost: 0, turns: 0 });
-    ca.tokens += tokens; ca.cost += r.cost || 0; ca.turns += r.turns;
-    const isToday = r.day === today;
-    const ak = `${r.project}\0${r.agent}`;
-    const a = agents[ak] || (agents[ak] = { project: r.project, agent: r.agent, clis: new Set(), models: new Set(), tokens: 0, output: 0, turns: 0, cost: 0, unpriced: false, today_tokens: 0, today_cost: 0, last_day: '' });
-    if (isToday) { a.today_tokens += tokens; a.today_cost += r.cost || 0; }
-    if (r.day > a.last_day) a.last_day = r.day;
-    if (r.day < from) continue;            // the rest only counts inside the chosen range
-    a.clis.add(r.cli); a.models.add(r.model); a.tokens += tokens; a.output += r.output; a.turns += r.turns; a.cost += r.cost || 0;
-    if (r.cost === null) a.unpriced = true;
-    const m = models[`${r.cli}\0${r.model}`] || (models[`${r.cli}\0${r.model}`] = { cli: r.cli, model: r.model, tokens: 0, output: 0, cost: 0, priced: true });
-    m.tokens += tokens; m.output += r.output; m.cost += r.cost || 0; if (r.cost === null) m.priced = false;
-    const p = projects[r.project] || (projects[r.project] = { project: r.project, tokens: 0, cost: 0, turns: 0 });
-    p.tokens += tokens; p.cost += r.cost || 0; p.turns += r.turns;
-    for (const k of ['input', 'cache_read', 'cache_write', 'output', 'turns']) totals[k] += r[k];
-    totals.tokens += tokens; totals.cost += r.cost || 0; if (r.cost === null) totals.unpriced_tokens += tokens;
-  }
-  // activity: chat messages (not system notices) per day
-  for (const b of uq.msgBuckets.all(Date.now() - 371 * 86400e3)) {
-    if (slug ? b.room_id !== `project:${slug}` : false) continue;
-    const d = dayOf(b.b * 900000);
-    const c = cells[d] || (cells[d] = { tokens: 0, cost: 0, turns: 0, messages: 0, agents: {} });
-    c.messages += b.n;
-    if (d >= from) totals.messages += b.n;
-  }
-  const r6 = (x) => Math.round(x * 1e6) / 1e6;
-  for (const c of Object.values(cells)) { c.cost = r6(c.cost); for (const a of Object.values(c.agents)) a.cost = r6(a.cost); }
-  return {
-    room, days, from, today, tz: TZ, collecting: hostOnline() && !!host.info.usage, prices_as_of: usageInfo.prices_as_of, updated_at: usageInfo.updated_at,
-    totals: { ...totals, cost: r6(totals.cost) }, cells,
-    agents: Object.values(agents).map((a) => ({ ...a, clis: [...a.clis], models: [...a.models], cost: r6(a.cost), today_cost: r6(a.today_cost) })).sort((x, y) => y.tokens - x.tokens),
-    models: Object.values(models).map((m) => ({ ...m, cost: r6(m.cost) })).sort((x, y) => y.tokens - x.tokens),
-    projects: Object.values(projects).map((p) => ({ ...p, cost: r6(p.cost) })).sort((x, y) => y.tokens - x.tokens),
-  };
-}));
-// today's figures per agent, for agent cards and the sidebar
-api.get('/usage/agents', wrap(() => {
-  const today = dayOf(Date.now());
-  const out = {};
-  for (const r of uq.since.all(today)) {
-    const k = r.agent.toLowerCase();
-    const a = out[k] || (out[k] = { project: r.project, tokens: 0, cost: 0, turns: 0, unpriced: false });
-    a.tokens += r.input + r.cache_read + r.cache_write + r.output; a.cost += r.cost || 0; a.turns += r.turns;
-    if (r.cost === null) a.unpriced = true;
-  }
-  return { today, agents: out };
-}));
-
+// usage: tokens and API-equivalent cost per agent, reported by the host helper from the CLIs own logs: lib/usage.js
 // ---------- task board: one card per assignment, moved by the agents (and the human) as work flows ----------
 db.exec(`CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL, title TEXT NOT NULL, assignee TEXT DEFAULT '',
@@ -3651,7 +2818,7 @@ function freeName(roomId, base) {
   return '';
 }
 function queueAddAgent(roomId, slug, a, { start = true, trust = true } = {}) {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   removedAgents.delete(a.name.toLowerCase());   // re-adding a removed name is allowed
   const job = { id: require('node:crypto').randomUUID(), type: 'add_agent', room_id: roomId, slug, agent: a,
     start: start !== false, trust: trust !== false, status: 'queued', log: [] };
@@ -3661,7 +2828,7 @@ function queueAddAgent(roomId, slug, a, { start = true, trust = true } = {}) {
   return job;
 }
 api.post('/projects/:slug/agents', wrap((req) => {
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const slug = slugify(req.params.slug);
   const roomId = `project:${slug}`;
   requireRoom(roomId);
@@ -3674,11 +2841,10 @@ api.post('/projects/:slug/agents', wrap((req) => {
 
 // ---------- growing the team: the lead (or the human, by chat) asks for a new teammate ----------
 // team_growth 'ask' → a request in the room the human approves or denies; 'auto' → added at once; 'off' → refused.
-const agentReqs = new Map();   // id -> { id, room_id, slug, agent: spec, by, reason, status, created_at }
-let agentReqSeq = 0;
+const agentReqs = new RequestStore('agent', ['requested']);   // id -> { id, room_id, slug, agent: spec, by, reason, status, created_at }
 const agentReqView = (r) => ({ id: r.id, room_id: r.room_id, agent: r.agent, by: r.by, reason: r.reason, status: r.status, created_at: r.created_at, message_id: r.message_id || 0 });
 const postNote = (roomId, text) => { try { return postMessage({ room: roomId, sender: 'tropa', kind: 'system', content: text }).id; } catch (e) { console.error(e); return 0; } };
-const agentReqChanged = (r) => broadcast({ type: 'agent_request', request: agentReqView(r) });
+const agentReqChanged = (r) => { agentReqs.save(r); broadcast({ type: 'agent_request', request: agentReqView(r) }); };
 const autoSpawns = new Map();   // roomId -> times the lead's requests were added automatically (rate limit)
 function autoSpawnsLastHour(roomId) {
   const list = (autoSpawns.get(roomId) || []).filter((t) => Date.now() - t < 3600e3);
@@ -3713,7 +2879,7 @@ function requestAgent(roomId, spec, { by, reason, human = false }) {
       (!human ? ` (${recent.length} of ${limit} automatic adds this hour)` : ''));
     return { status: 'added', job };
   }
-  const r = { id: ++agentReqSeq, room_id: roomId, slug, agent: a, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now(), over_limit: overLimit };
+  const r = { id: agentReqs.nextId(), room_id: roomId, slug, agent: a, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now(), over_limit: overLimit };
   agentReqs.set(r.id, r);
   r.message_id = postNote(roomId, `🧑‍🤝‍🧑 **@${by} asks to add a teammate:** ${agentDesc(a)}\n` +
     (overLimit ? `⏸ It already added ${recent.length} agent${recent.length === 1 ? '' : 's'} automatically in the last hour (the limit is ${limit}), so this one waits for you.\n` : '') +
@@ -3770,10 +2936,9 @@ function denyAgentReq(r, why) {
 const agentReqOf = (req) => { const r = agentReqs.get(Number(req.params.id)); if (!r) throw new UserError('unknown request'); return r; };
 
 // ---------- new rooms asked for by a lead (request_room): room_growth 'ask' → a card the human approves; 'auto' → created at once
-const roomReqs = new Map();   // id -> { id, room_id, slug, name, brief, team, by, reason, status, message_id, created_at }
-let roomReqSeq = 0;
+const roomReqs = new RequestStore('room', ['requested']);   // id -> { id, room_id, slug, name, brief, team, by, reason, status, message_id, created_at }
 const roomReqView = (r) => ({ id: r.id, room_id: r.room_id, slug: r.slug, name: r.name, brief: r.brief, team: r.team, path: r.path || '', by: r.by, reason: r.reason, status: r.status, message_id: r.message_id || 0, created_at: r.created_at });
-const roomReqChanged = (r) => broadcast({ type: 'room_request', request: roomReqView(r) });
+const roomReqChanged = (r) => { roomReqs.save(r); broadcast({ type: 'room_request', request: roomReqView(r) }); };
 function requestRoom(roomId, spec, { by, reason }) {
   if (!hostOnline()) throw new UserError("TropaAI's helper is not running on the computer, so no folder or team can be set up right now");
   const s = roomId ? wakeSettings(roomId) : { room_growth: 'auto' };   // no room: the human asked this agent directly
@@ -3783,7 +2948,7 @@ function requestRoom(roomId, spec, { by, reason }) {
   if (`project:${slug}` === roomId) throw new UserError('that is this room; pick a different name');
   const existing = q.getRoom.get(`project:${slug}`);
   const settingUp = [...jobs.values()].some((j) => j.type === 'create_project' && j.slug === slug && j.status !== 'failed')
-    || [...roomReqs.values()].some((x) => x.slug === slug && x.status === 'created');
+    || [...roomReqs.values()].some((x) => x.slug === slug && x.status === 'created' && Date.now() - (x.created_room_at || 0) < 600e3);
   if (settingUp || (existing && (watcherFor(existing.id) || q.listAgents.all().some((x) => (x.project || '').toLowerCase() === slug))))
     throw new UserError(`#${slug} already exists with a team${settingUp ? ' (or is being set up)' : ''}; post there instead (room "project:${slug}")`);
   const brief = String(spec.brief || '').trim().slice(0, 8000);
@@ -3794,7 +2959,7 @@ function requestRoom(roomId, spec, { by, reason }) {
   if (team && !(host.info.teams || []).some((t) => t.id === team)) throw new UserError(`no ready-made team "${team}"; teams: ${(host.info.teams || []).map((t) => t.id).join(', ') || 'none listed'}`);
   const dup = [...roomReqs.values()].find((r) => r.status === 'requested' && r.slug === slug);
   if (dup) return { status: 'requested', request: dup };
-  const r = { id: ++roomReqSeq, room_id: roomId, slug, name, brief, team, path, untouched: spec.untouched !== false, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now() };
+  const r = { id: roomReqs.nextId(), room_id: roomId, slug, name, brief, team, path, untouched: spec.untouched !== false, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now() };
   roomReqs.set(r.id, r);
   if ((s.room_growth || 'ask') === 'auto') {
     try { createRequestedRoom(r, true); } catch (e) { roomReqs.delete(r.id); throw e; }
@@ -3821,7 +2986,7 @@ function createRequestedRoom(r, auto = false) {
     kickoff: `You lead this new room, created by @${r.by}${from ? ` from ${from}` : ''}. Read the brief in docs/, plan the work, and post the plan here in a few lines.` +
       (from ? ` When there is a result (or a question) for ${from}, post it there with send_message (room "${r.room_id}").` : ` @${r.by} may post here too.`),
     start: true, trust: true, auto_approve: false });
-  r.status = 'created'; r.slug = res.room?.id?.replace(/^project:/, '') || r.slug; roomReqChanged(r);
+  r.status = 'created'; r.created_room_at = Date.now(); r.slug = res.room?.id?.replace(/^project:/, '') || r.slug; roomReqChanged(r);
   shareNote(r.room_id || 'general', `🏠 ${auto ? `@${r.by} created` : `${HUMAN_NAME} approved`} the new room **#${r.slug}**${r.path ? ` in \`${r.path}\`` : ''}. Its folder and team start in a minute, with a lead running it${r.room_id ? '; its lead reports back here' : ''}.`);
   if (!auto) wakeAgentReq(r, `${HUMAN_NAME} approved the new room #${r.slug} (request #${r.id}); it is starting now. Its lead reports back here; you can post to it with send_message (room "project:${r.slug}").`);
   return r;
@@ -3849,10 +3014,9 @@ api.post('/agent-requests/:id/approve', wrap((req) => agentReqView(approveAgentR
 api.post('/agent-requests/:id/deny', wrap((req) => agentReqView(denyAgentReq(agentReqOf(req), String(req.body?.reason || '').slice(0, 200)))));
 
 // ---------- shrinking the team: the human (always confirmed) or the lead (per team_shrink) removes agents ----------
-const rmReqs = new Map();   // id -> { id, room_id, names, by, reason, status, message_id, created_at }
-let rmReqSeq = 0;
+const rmReqs = new RequestStore('removal', ['requested']);   // id -> { id, room_id, names, by, reason, status, message_id, created_at }
 const rmReqView = (r) => ({ id: r.id, room_id: r.room_id, names: r.names, by: r.by, reason: r.reason, status: r.status, message_id: r.message_id || 0, created_at: r.created_at });
-const rmReqChanged = (r) => broadcast({ type: 'removal_request', request: rmReqView(r) });
+const rmReqChanged = (r) => { rmReqs.save(r); broadcast({ type: 'removal_request', request: rmReqView(r) }); };
 const atList = (names) => names.map((n) => '@' + n).join(', ');
 /** Names in `words` that are agents on this room's team (case-insensitive), in their real spelling. */
 function teamMembers(roomId, words) {
@@ -3952,7 +3116,7 @@ function askRemoval(roomId, names, { by, reason }) {
   keepsLead(roomId, names);
   const dup = [...rmReqs.values()].find((r) => r.room_id === roomId && r.status === 'requested' && r.names.join() === names.join());
   if (dup) return dup;
-  const r = { id: ++rmReqSeq, room_id: roomId, names, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now() };
+  const r = { id: rmReqs.nextId(), room_id: roomId, names, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now() };
   rmReqs.set(r.id, r);
   const who = by.toLowerCase() === HUMAN_NAME.toLowerCase() ? 'Remove' : `**@${by} asks to remove**`;
   r.message_id = postNote(roomId, `🗑 ${who === 'Remove' ? `**Remove ${atList(names)} from the team?**` : `${who} ${atList(names)}`}${r.reason ? `\nWhy: ${r.reason}` : ''}\n` +
@@ -4058,7 +3222,7 @@ api.post('/rooms/:id/start', wrap((req) => {
   const roomId = roomOf(req);
   if (!roomId.startsWith('project:')) throw new UserError('only project rooms have a team');
   const slug = roomId.slice('project:'.length);
-  if (!hostOnline()) throw new UserError('the tropa host helper is not running on your machine — start it with: tropa host start');
+  needHost();
   const job = { id: require('node:crypto').randomUUID(), type: 'start_team', room_id: roomId, slug, status: 'queued', log: [] };
   jobs.set(job.id, job);
   host.queue.push({ ...job, log: undefined });
@@ -4146,6 +3310,24 @@ api.delete('/projects/:slug', wrap((req) => {
   return { ok: true, room_deleted: !!room, agents_deleted: agents.map((a) => a.name), team_stopping: stop };
 }));
 
+// the sections in lib/ take what they use from here (lib/shared.js), then add their routes
+Object.assign(require('./lib/shared'), {
+  ATT_DIR, CLI_TOOLS, FILES_DIR, MAX_FILE, PKG_VERSION, TZ, UserError, addTask, agentRoomIds, agentView, api,
+  applyProfile, askHuman, askRemoval, atList, attView, broadcast, cleanFileName, cleanName, cleanProjectPath, db,
+  doRemoval, ensureRoom, fmtInbox, fmtMsgs, fmtTime, host, hostOnline, hoursLabel, inboxFor, markAllRead,
+  markRead, mimeFor, newShare, ngrokReady, normalizeRoomId, postMessage, providerFromClient, pushEvent, q, qa,
+  registerAgent, renameAgent, requestAgent, requestRoom, requireRoom, resolveAgent, roomOf, rowToMessage,
+  shareChanged, shareNote, slugify, storeBlob, taskViews, teamMembers, updateTask, waitForMessages,
+  wakeSettings, watcherFor, watcherRecord, watcherSay, watchers, wrap,
+  humanName: () => HUMAN_NAME,
+});
+require('./lib/transcripts');
+const { docCache, dropDocCache } = require('./lib/docs');
+const { shareFile } = require('./lib/files');
+const { teamContexts } = require('./lib/usage');
+require('./lib/shared').shareFile = shareFile;   // the MCP tool share_file uses it
+const { mcpSessions, handleRpc, tools } = require('./lib/mcp');
+
 app.use('/api', api);
 
 app.get('/health', (req, res) => res.json({ ok: true, app: 'tropa-ai', version: PKG_VERSION, build: BUILD, features: ['team', 'wake-routing', 'project-delete', 'files', 'host', 'shares', 'usage', 'docs'] }));
@@ -4159,7 +3341,7 @@ app.get('/vendor/:file', (req, res) => {
 app.get('/agent-guide.md', (req, res) => res.type('text/markdown').sendFile(path.join(__dirname, 'AGENT_GUIDE.md')));
 // the page itself is always re-checked (a cheap 304 when unchanged), so after tropa self-update the browser
 // shows the new version on the next reload instead of a copy it cached; images keep normal caching
-app.use(express.static(path.join(__dirname, 'public'), { setHeaders: (res, file) => { if (/\.html?$/.test(file)) res.set('Cache-Control', 'no-cache'); } }));
+app.use(express.static(path.join(__dirname, 'public'), { setHeaders: (res, file) => { if (/\.(html?|js|css)$/.test(file)) res.set('Cache-Control', 'no-cache'); } }));
 
 const server = http.createServer(app);
 server.requestTimeout = 0; // allow long-polls

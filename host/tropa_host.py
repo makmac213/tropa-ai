@@ -18,6 +18,9 @@ runs tropa's scripts; it never runs commands sent by the server.
 import argparse, glob, json, os, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 TROPA_HOME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(TROPA_HOME, "kit", ".agent_sync"))
+import tropa_api  # noqa: E402
+from tropa_api import tropa_key  # noqa: E402,F401
 TROPA = os.path.join(TROPA_HOME, "tropa")
 WORKSPACES = os.path.expanduser("~/.tropa/workspaces")   # team folders of projects whose own folder is left untouched
 VERSION = open(os.path.join(TROPA_HOME, "VERSION")).read().strip() if os.path.exists(os.path.join(TROPA_HOME, "VERSION")) else "dev"
@@ -92,20 +95,6 @@ def tools_catalog():
              "token_set": bool(t.get("token_env") and os.environ.get(t["token_env"]))} for t in tools]
 
 
-def tropa_key(server):
-    """The server's key (~/.tropa/secret-<port>.key, made by tropa start), sent as X-Tropa-Key with every change.
-    Agents never get it, so they can't act as the human or pose as this program."""
-    if os.environ.get("TROPA_SECRET"):
-        return os.environ["TROPA_SECRET"].strip()
-    port = urllib.parse.urlparse(server).port or 80
-    base = os.environ.get("TROPA_STATE") or os.path.join(os.path.expanduser("~"), ".tropa")
-    try:
-        with open(os.path.join(base, "secret-%d.key" % port)) as f:
-            return f.read().strip()
-    except OSError:
-        return ""
-
-
 def slugify(s):
     return re.sub(r"[^a-z0-9._-]+", "-", str(s).lower()).strip("-")[:60] or "project"
 
@@ -176,6 +165,16 @@ def keys_status():
     except Exception as e:
         log(f"keys: {e}")
         return {}
+
+
+def claude_accounts_status():
+    """Saved Claude accounts for the monitor: names and masked tokens, never a token."""
+    try:
+        import claude_accounts as ca
+        return {"accounts": ca.accounts(), "override": ca.override()}
+    except Exception as e:
+        log(f"claude accounts: {e}")
+        return {"accounts": [], "override": {}}
 
 
 _CLAUDE = {"at": 0, "info": {}}
@@ -441,6 +440,36 @@ class Host:
         res.update({k: v for k, v in openrouter_status().items() if k != "error" or not res.get("error")})
         try:
             self.http(f"/host/secret/{job['id']}", res)
+        except Exception as e:
+            log(f"could not answer the chat: {e}")
+
+    def claude_account_job(self, job):
+        """Add, use, remove or import a Claude account from the monitor (Settings → Claude accounts)."""
+        import claude_accounts as ca
+        action, name = job.get("action"), str(job.get("name") or "")
+        res = {"ok": True}
+        try:
+            if action == "add":
+                ca.add(name, job.get("token"), use=bool(job.get("use")))
+                log(f"Claude account {name} saved (from the chat)")
+            elif action == "use":
+                ca.use(name)
+                log(f"Claude agents now use the account {name} (from the chat)")
+            elif action == "remove":
+                ca.remove(name)
+                log(f"Claude account {name} removed (from the chat)")
+            elif action == "import":
+                res["name"] = ca.import_settings(name)
+                log(f"moved the Claude token from {ca.CLAUDE_SETTINGS} into the account {res['name']} (from the chat)")
+            else:
+                raise ValueError(f"unknown action {action}")
+        except ValueError as e:
+            res = {"ok": False, "error": str(e)}
+        except Exception as e:
+            res = {"ok": False, "error": f"could not change the Claude accounts: {e}"}
+        res.update(claude_accounts_status())
+        try:
+            self.http(f"/host/claude-account/{job['id']}", res)
         except Exception as e:
             log(f"could not answer the chat: {e}")
 
@@ -794,19 +823,7 @@ class Host:
             log(f"could not report share #{sid}: {e}")
 
     def http(self, path, body=None, timeout=15, method=None):
-        req = urllib.request.Request(self.server + "/api" + path,
-                                     data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Content-Type": "application/json", "X-Tropa-Key": tropa_key(self.server)},
-                                     method=method or ("POST" if body is not None else "GET"))
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return json.loads(r.read().decode() or "null")
-        except urllib.error.HTTPError as e:
-            try:
-                msg = json.loads(e.read().decode()).get("error")
-            except Exception:
-                msg = None
-            raise RuntimeError(msg or f"HTTP {e.code}") from None
+        return tropa_api.request(self.server, path, body, timeout=timeout, method=method)
 
     # ---------- job helpers ----------
     def report(self, job, message=None, status=None, folder=None):
@@ -1555,7 +1572,7 @@ class Host:
             try:
                 r = self.http("/host/poll", {"projects_dir": self.projects_dir, "home": os.path.expanduser("~"),
                                               "version": VERSION, "clis": [c for c in CLIS if (opencode_bin() if c == "opencode" else shutil.which(c))],
-                                              "openrouter": openrouter_ready(), "openrouter_info": openrouter_status(), "keys": keys_status(), "claude": claude_status(),
+                                              "openrouter": openrouter_ready(), "openrouter_info": openrouter_status(), "keys": keys_status(), "claude": claude_status(), "claude_accounts": claude_accounts_status(),
                                               "models": self.models(), "folders": self.folders(), "elsewhere": self.elsewhere(),
                                               "blocked": getattr(self, "blocked", []), "picker": self.has_picker(),
                                               "git": git_version(), "git_hint": git_hint(), "tools": tools_catalog(),
@@ -1591,6 +1608,8 @@ class Host:
                     self.openrouter_job(job); continue
                 if job.get("type") == "api_key":
                     self.key_job(job); continue
+                if job.get("type") == "claude_account":
+                    self.claude_account_job(job); continue
                 if job.get("type") == "pick_folder":   # waits for you in the dialog: don't hold up other jobs
                     threading.Thread(target=self.pick_folder, args=(job,), daemon=True).start(); continue
                 if job.get("type") == "project_chat":   # can take a while: don't hold up other jobs

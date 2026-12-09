@@ -17,28 +17,13 @@ import fcntl, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
+import tropa_api  # noqa: E402
 
 POLL = 45   # seconds between looks at the agent's branches
 
 
-def tropa_key(server):
-    if os.environ.get("TROPA_SECRET"):
-        return os.environ["TROPA_SECRET"].strip()
-    port = urllib.parse.urlparse(server).port or 80
-    base = os.environ.get("TROPA_STATE") or os.path.join(os.path.expanduser("~"), ".tropa")
-    try:
-        with open(os.path.join(base, "secret-%d.key" % port)) as f:
-            return f.read().strip()
-    except OSError:
-        return ""
-
-
 def http(cfg, path, body=None):
-    req = urllib.request.Request(cfg["server"] + "/api" + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json", "X-Tropa-Key": tropa_key(cfg["server"])},
-                                 method="POST" if body is not None else "GET")
-    with urllib.request.urlopen(req, timeout=15) as r:
-        return json.loads(r.read().decode() or "null")
+    return tropa_api.request(cfg["server"], path, body, timeout=15)
 
 
 def code_root(cfg):
