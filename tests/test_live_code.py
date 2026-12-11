@@ -35,6 +35,14 @@ class Helpers(unittest.TestCase):
         self.assertEqual(lc.redact("const x = 1;"), "const x = 1;")
         self.assertEqual(len(lc.redact("y" * 1000)), lc.LINE_MAX)
 
+    def test_what_counts_as_an_artifact(self):
+        for rel in ("docs/shots/home.png", "report.pdf", "out/slides.pptx", "data/export.csv", "mockups/login.html", "docs/flow.svg",
+                    ".worktrees/dev-x/screens/a.png"[len(".worktrees/dev-x/"):]):
+            self.assertTrue(lc.artifact(rel), rel)
+        for rel in ("src/index.html", "public/logo.svg", "app/page.html", "node_modules/x/a.png", ".git/a.png", ".hidden.png",
+                    "agents/dev/shot.png", "attachments/12-up.png", "certs/key.pem", ".env.png", "src/app.js", "README.md"):
+            self.assertFalse(lc.artifact(rel), rel)
+
     def test_change_marks_the_new_lines(self):
         first, marks, add, rem = lc.change(["a", "b", "c"], ["a", "B", "b2", "c"])
         self.assertEqual((first, marks, add, rem), (1, [1, 2], 2, 1))
@@ -117,6 +125,44 @@ class Folder(unittest.TestCase):
         self.assertEqual((out["bo"]["add"], out["bo"]["del"]), (1, 1))
         self.assertEqual(out["ada"]["file"], "notes.md")   # bo has its own worktree, so the main folder is ada's
         self.assertTrue(out["ada"]["new"])
+
+
+class Artifacts(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.clock = [2000.0]
+
+    def live(self):
+        return lc.LiveCode(self.root, now=lambda: self.clock[0])
+
+    def test_folder_without_git_reports_what_is_new(self):
+        save(os.path.join(self.root, "old.png"), "x")
+        live = self.live()
+        self.assertEqual(live.artifacts(["ada"], {}), [], "the first look only records")
+        self.clock[0] = os.stat(os.path.join(self.root, "old.png")).st_mtime + 5
+        save(os.path.join(self.root, "shots", "new.png"), "png")
+        out = live.artifacts(["ada"], {"ada": {"state": "working", "text": "Saved shots/new.png"}})
+        self.assertEqual([(f["path"], f["agent"], f["size"]) for f in out], [("shots/new.png", "ada", 3)])
+        self.assertEqual(live.artifacts(["ada"], {}), [], "unchanged: not sent again")
+
+    @unittest.skipUnless(HAS_GIT, "git is not installed")
+    def test_git_reports_new_and_changed_artifacts(self):
+        save(os.path.join(self.root, "logo.png"), "v1")
+        save(os.path.join(self.root, "src", "index.html"), "<p>")
+        git(self.root, "init", "-q", "-b", "main")
+        git(self.root, "add", "-A"); git(self.root, "commit", "-qm", "init")
+        wt = os.path.join(self.root, ".worktrees", "bo-ui")
+        git(self.root, "worktree", "add", "-q", wt, "-b", "bo/ui")
+        save(os.path.join(self.root, "report.pdf"), "%PDF")
+        save(os.path.join(self.root, "src", "index.html"), "<p>changed")
+        save(os.path.join(wt, "mockups", "home.html"), "<html>")
+        live = lc.LiveCode(self.root)
+        out = {f["path"]: f["agent"] for f in live.artifacts(["ada", "bo"], {})}
+        self.assertEqual(out, {"report.pdf": "", ".worktrees/bo-ui/mockups/home.html": "bo"})   # code and committed files are left out
+        self.assertEqual(live.artifacts(["ada", "bo"], {}), [])
+        save(os.path.join(self.root, "logo.png"), "v2", bump=5)
+        self.assertEqual([f["path"] for f in live.artifacts(["ada", "bo"], {})], ["logo.png"])
 
 
 if __name__ == "__main__":
