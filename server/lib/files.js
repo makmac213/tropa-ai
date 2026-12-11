@@ -78,8 +78,8 @@ api.post('/watch/files/:id/synced', wrap((req) => { qa.synced.run(Number(req.par
 api.post('/watch/files/:id/failed', wrap((req) => {
   qa.failed.run(String(req.body.error || 'failed').slice(0, 300), Number(req.params.id));
   const a = updatedAttachment(Number(req.params.id));
-  if (a && a.uploader_kind === 'agent') watcherSay(a.room_id, `@${a.uploader} could not share \`${a.path}\`: ${a.error}`);
+  if (a && a.uploader_kind === 'agent' && !a.auto) watcherSay(a.room_id, `@${a.uploader} could not share \`${a.path}\`: ${a.error}`);
   return a;
 }));
 
-module.exports = { shareFile };
+module.exports = { shareFile, updatedAttachment };

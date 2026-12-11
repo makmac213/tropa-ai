@@ -127,6 +127,8 @@ const FILES_DIR = path.join(DATA_DIR, 'files');
 fs.mkdirSync(FILES_DIR, { recursive: true });
 const MAX_FILE = 25 * 1024 * 1024;
 const ATT_DIR = 'docs/attachments';
+// auto = 1: a file the team made (a screenshot, a PDF…) that the watcher found in the project, listed without a message
+if (!db.prepare('PRAGMA table_info(attachments)').all().some((c) => c.name === 'auto')) db.exec('ALTER TABLE attachments ADD COLUMN auto INTEGER DEFAULT 0');
 const qa = {
   insert: db.prepare(`INSERT INTO attachments (room_id, message_id, name, mime, size, sha256, path, uploader, uploader_kind, stored, synced, created_at)
                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`),
@@ -141,6 +143,9 @@ const qa = {
   pendingUpload: db.prepare(`SELECT * FROM attachments WHERE room_id = ? AND stored = 0 AND error = '' ORDER BY id LIMIT 20`),
   forRoom: db.prepare('SELECT * FROM attachments WHERE room_id = ? ORDER BY id DESC LIMIT ?'),
   idsForRoom: db.prepare('SELECT id FROM attachments WHERE room_id = ?'),
+  lastForPath: db.prepare('SELECT * FROM attachments WHERE room_id = ? AND path = ? ORDER BY id DESC LIMIT 1'),
+  setAuto: db.prepare('UPDATE attachments SET auto = 1 WHERE id = ?'),
+  restage: db.prepare("UPDATE attachments SET stored = 0, error = '', created_at = ?, size = ?, uploader = ? WHERE id = ?"),
 };
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
   avif: 'image/avif', pdf: 'application/pdf', md: 'text/markdown', markdown: 'text/markdown', txt: 'text/plain', csv: 'text/csv',
@@ -161,7 +166,7 @@ function cleanProjectPath(p) {
 function attView(a) {
   return a && { id: a.id, room_id: a.room_id, message_id: a.message_id, name: a.name, mime: a.mime, size: a.size, path: a.path,
     uploader: a.uploader, uploader_kind: a.uploader_kind, stored: !!a.stored, synced: !!a.synced, error: a.error,
-    is_image: /^image\//.test(a.mime), url: `/api/files/${a.id}`, created_at: a.created_at };
+    is_image: /^image\//.test(a.mime), url: `/api/files/${a.id}${a.sha256 ? `?v=${a.sha256.slice(0, 12)}` : ''}`, created_at: a.created_at, auto: !!a.auto };
 }
 function storeBlob(id, buf, name) {
   fs.writeFileSync(path.join(FILES_DIR, String(id)), buf);
@@ -1708,6 +1713,33 @@ api.post('/watch/activity', wrap((req) => {
   w.activity = { procs, files, containers, at: Date.now() };
   broadcast({ type: 'activity', room_id: roomId, activity: w.activity });
   return { ok: true };
+}));
+// Files the team made (screenshots, mockups, PDFs, slides…), found by the watcher (live_code.artifacts): one entry
+// per path under "Files shared". A changed file is asked for again; the page gets it like any shared file.
+api.post('/watch/artifacts', wrap((req) => {
+  const roomId = normalizeRoomId(req.body.room);
+  requireRoom(roomId);
+  const w = watcherRecord(roomId); w.seen = Date.now();
+  let n = 0;
+  for (const f of (Array.isArray(req.body.files) ? req.body.files : []).slice(0, 40)) {
+    let rel; try { rel = cleanProjectPath(f?.path); } catch { continue; }
+    if (/^(\/|[a-zA-Z]:)/.test(rel)) continue;   // inside the project only
+    const size = Math.max(0, Math.floor(Number(f.size) || 0)), at = Math.floor(Number(f.mtime) || 0) || Date.now();
+    if (!size || size > MAX_FILE) continue;
+    const agent = cleanName(f.agent || '') || '', last = qa.lastForPath.get(roomId, rel);
+    if (last?.auto) {
+      if (at <= last.created_at + 1000) continue;   // nothing new
+      qa.restage.run(at, size, agent || last.uploader, last.id);
+      require('./lib/files').updatedAttachment(last.id); n++; continue;
+    }
+    if (last && at <= last.created_at + 5000) continue;   // shared in the chat already (share_file), and not changed since
+    const name = cleanFileName(rel);
+    const id = Number(qa.insert.run(roomId, null, name, mimeFor(name), size, '', rel, agent, 'agent', 0, 1, at).lastInsertRowid);
+    qa.setAuto.run(id);
+    require('./lib/files').updatedAttachment(id); n++;
+  }
+  if (n) pushEvent(roomId, { type: 'files' });   // the watcher sends the bytes on its next poll
+  return { ok: true, added: n };
 }));
 api.post('/rooms/:id/procs/:pid/stop', wrap((req) => {
   const roomId = roomOf(req);

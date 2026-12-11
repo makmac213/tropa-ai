@@ -428,8 +428,11 @@ BLOCKED = re.compile(r"(^|/)(\.git|\.ssh|\.env[^/]*|id_rsa[^/]*|\.npmrc|\.netrc)
 
 
 def project_file(cfg, rel):
-    """Absolute path for a project-relative path; refuses anything outside the project."""
+    """Absolute path for a project-relative path; refuses anything outside the project. "@code/<path>" is a path in
+    the project's code folder when the team's files are kept apart from it (settings code_dir)."""
     root = os.path.realpath(cfg["root"])
+    if rel.startswith("@code/") and cfg.get("code_dir"):
+        root, rel = os.path.realpath(cfg["code_dir"]), rel[len("@code/"):]
     p = rel if os.path.isabs(rel) else os.path.join(root, rel)
     p = os.path.realpath(p)
     if p != root and not p.startswith(root + os.sep):
@@ -664,6 +667,7 @@ class Watcher:
         self.live = live_code.LiveCode(self.cfg.get("code_dir") or self.cfg["root"]) if live_code else None
         self.code = {}              # agent -> latest Live code payload
         self.last_code_scan, self.code_busy = 0, 0
+        self.last_art_scan, self.art_sent = 0, {}   # artifacts: when last looked for, and {path: mtime} already sent
         self.last_capture = 0
         self.docs_sig = None    # last docs list sent to TropaAI
         self.last_docs = 0      # last scan
@@ -1317,6 +1321,7 @@ class Watcher:
             if a not in agents:
                 self.panes.pop(a); self.held.pop(a, None)
         self.scan_code(agents, now)
+        self.post_artifacts(agents, now)
         for a, p in self.panes.items():
             p["code"] = self.code.get(a)
         sig = lambda p: (p["text"], p["state"], (p.get("code") or {}).get("at"))
@@ -1331,6 +1336,30 @@ class Watcher:
                 self.last_pane_post = now
             except Exception as e:
                 log(f"could not send screens: {e}")
+
+    def post_artifacts(self, agents, now):
+        """Files the team made to be looked at (screenshots, PDFs, slides…): sent to TropaAI, which lists them under
+        "Files shared" and asks for their bytes. Every 10 s while the team works (and a minute after), once at start."""
+        if not self.live or self.art_sent is None:
+            return
+        busy = any(p["state"] in ("working", "approval") for p in self.panes.values())
+        if busy:
+            self.art_busy = now
+        if self.last_art_scan and (now - self.last_art_scan < 10 or now - getattr(self, "art_busy", 0) > 60):
+            return
+        self.last_art_scan = now
+        try:
+            pre = "@code/" if self.cfg.get("code_dir") and os.path.realpath(self.cfg["code_dir"]) != os.path.realpath(self.cfg["root"]) else ""
+            files = [{**f, "path": pre + f["path"]} for f in self.live.artifacts(agents, self.panes) if self.art_sent.get(pre + f["path"]) != f["mtime"]]
+            if not files:
+                return
+            http(self.cfg, "/watch/artifacts", {"room": self.cfg["room"], "files": files})
+            for f in files:
+                self.art_sent[f["path"]] = f["mtime"]
+        except Exception as e:
+            if str(e) in ("HTTP 404", "not found"):   # an older TropaAI without it: stop asking
+                self.art_sent = None
+            log(f"artifacts: {e}")
 
     def scan_code(self, agents, now):
         """Live code: every 3 s while an agent works (and 20 s after), the file each agent changed. Off: nothing is read."""

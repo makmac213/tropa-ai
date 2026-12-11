@@ -1891,6 +1891,14 @@
     try { state.files[room] = await api(`/rooms/${encodeURIComponent(room)}/files?limit=300`); } catch { state.files[room] = []; }
     if (room === state.current) renderRside();
   }
+  // the side panel's "Files shared": what people shared in the chat and what the team made (auto), newest first, one
+  // entry for each project file (a file shared with share_file and then changed shows once)
+  function sharedFiles(room) {
+    const list = state.files[room]; if (!list) return list;
+    const seen = new Set();
+    return [...list].filter((a) => !(a.auto && a.error)).sort((a, b) => (b.created_at || 0) - (a.created_at || 0) || b.id - a.id)
+      .filter((a) => { const k = a.path && !a.path.startsWith('attachments/') ? a.path : `#${a.id}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  }
   function noteRoomFiles(room, atts) {   // keep the side panel's file list current (not the composer's attachFiles)
     const list = state.files[room]; if (!list || !atts?.length) return;
     for (const a of atts) { const i = list.findIndex((x) => x.id === a.id); if (i >= 0) list[i] = { ...list[i], ...a }; else list.unshift(a); }
@@ -1950,11 +1958,11 @@
         if (t?.watching && (apps.length || boxes.length)) html += sec('apps', 'Apps running', apps.length + boxes.length, appRows(room) + apps.map((x) => `<div class="sp-row"><span class="dotx" aria-hidden="true"></span><div class="bd"><div class="t" style="font-weight:500;font-size:13.5px;overflow-wrap:anywhere">${esc(x.cmd)}</div>
           <div class="s">${esc(x.agent || '')}${x.ports.map((p) => ` · <a href="${esc(previewUrl(p))}" target="_blank" rel="noopener">Open :${p}</a> <button type="button" class="linkbtn" data-share-port="${p}" style="margin:0">Share</button>`).join('')}</div></div></div>`).join(''));
       }
-      const files = state.files[room];
-      html += sec('files', 'Files shared', files?.length || '', files === null ? '<div class="rs-empty">Loading…</div>' : !files?.length ? '<div class="rs-empty">No files shared in this room yet. Drop or paste one into the chat.</div>'
+      const files = sharedFiles(room);
+      html += sec('files', 'Files shared', files?.length || '', files === null ? '<div class="rs-empty">Loading…</div>' : !files?.length ? '<div class="rs-empty">No files yet. Drop or paste one into the chat. Files that the team makes, such as screenshots, PDFs and slides, show up here too.</div>'
         : files.slice(0, 60).map((a) => `<a class="rs-item" href="${a.stored ? a.url : '#'}" target="_blank" rel="noopener" title="${esc(a.stored ? `Open ${a.name}` : 'Still uploading')}${a.path && proj ? ` · ${esc(a.path)}` : ''}">
             <span class="ic">${a.is_image && a.stored ? `<img src="${a.url}" alt="" loading="lazy">` : a.stored ? fileIcon(a.mime) : HICON.clock}</span>
-            <div class="bd"><span class="nm">${esc(a.name)}</span><div class="s">${esc([a.uploader, a.created_at ? fmtTime(a.created_at) : '', a.size ? fmtSize(a.size) : ''].filter(Boolean).join(' · '))}</div></div>
+            <div class="bd"><span class="nm">${esc(a.name)}</span><div class="s">${esc([a.auto ? `made by ${a.uploader || 'the team'}` : a.uploader, a.created_at ? fmtTime(a.created_at) : '', a.size ? fmtSize(a.size) : ''].filter(Boolean).join(' · '))}</div></div>
             ${a.message_id ? `<button type="button" class="go" data-jump="${a.message_id}" title="Jump to the message">↪</button>` : ''}</a>`).join(''));
       if (proj) {
         const d = state.docs[room], docs = docsMentioned(room);

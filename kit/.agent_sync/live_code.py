@@ -25,6 +25,14 @@ SKIP_PARTS = {".git", "node_modules", "__pycache__", "dist", "build", "out", "ta
 SKIP_FILE = re.compile(r"(?:^|/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|uv\.lock|Cargo\.lock|go\.sum|\.DS_Store)$|"
                        r"\.(?:png|jpe?g|gif|webp|ico|bmp|pdf|zip|gz|tgz|bz2|xz|7z|woff2?|ttf|otf|eot|mp[34]|mov|wav|wasm|so|dylib|dll|exe|bin|pyc|class|o|a|db|sqlite3?|lock|min\.js|map)$", re.I)
 SECRETISH = re.compile(r"(?:^|/)(?:\.ssh|\.gnupg|\.aws|secrets?)(?:/|$)|(?:^|/)\.netrc$|(?:^|/)credentials[^/]*$", re.I)
+# Artifacts: what the team makes for people to look at (screenshots, mockups, PDFs, slides, sheets, media), listed under
+# "Files shared" in the chat. HTML and SVG count only outside source folders, where they are usually app code.
+ARTIFACT = re.compile(r"\.(?:png|jpe?g|gif|webp|avif|pdf|docx|xlsx|pptx|csv|mp4|mov|webm|mp3|wav|zip)$", re.I)
+ARTIFACT_PAGE = re.compile(r"\.(?:html?|svg)$", re.I)
+SOURCE_PARTS = {"src", "app", "lib", "components", "pages", "public", "static", "assets", "templates", "styles", "views", "layouts",
+                "test", "tests", "spec", "__tests__", "e2e", "fixtures", "node_modules", "vendor", "dist", "build", "out", "coverage"}
+ARTIFACT_MAX = 25 * 1024 * 1024
+ARTIFACT_DAYS = 3
 MAX_BYTES = 512 * 1024
 WINDOW = 40         # lines shown around a change
 LINE_MAX = 240      # characters kept per line
@@ -47,6 +55,19 @@ def shown(rel):
     if SECRET_FILE.search(rel) or SECRETISH.search(rel) or SKIP_FILE.search(rel):
         return False
     return not any(p in SKIP_PARTS for p in rel.split("/")[:-1])
+
+
+def artifact(rel):
+    """True when a project file is something made to be looked at, not code (see ARTIFACT)."""
+    rel = rel.replace(os.sep, "/")
+    if SECRET_FILE.search(rel) or SECRETISH.search(rel):
+        return False
+    parts = rel.split("/")
+    if any(p.startswith(".") or p in ("agents", "chatroom", "attachments", ".agent_sync") for p in parts[:-1]) or parts[-1].startswith("."):
+        return False
+    if ARTIFACT.search(rel):
+        return not any(p in ("node_modules", "vendor", "coverage", "__pycache__") for p in parts[:-1])
+    return bool(ARTIFACT_PAGE.search(rel)) and not any(p.lower() in SOURCE_PARTS for p in parts[:-1])
 
 
 def redact(line):
@@ -130,8 +151,9 @@ class LiveCode:
         return res
 
     # -- what changed --
-    def candidates(self, folder, is_git):
-        """{abs path: (mtime, size)} of the files that may have changed: git status in a repo, else a walk of the folder."""
+    def candidates(self, folder, is_git, keep=shown):
+        """{abs path: (mtime, size)} of the files that may have changed: git status in a repo, else a walk of the folder.
+        keep: which paths (relative to the folder) count."""
         found = {}
         if is_git:
             out = git(folder, "status", "--porcelain=v1", "-z", "--untracked-files=all")
@@ -148,7 +170,7 @@ class LiveCode:
                 if "D" in e[:2]:
                     continue
                 rel = e[3:]
-                if not shown(rel):
+                if not keep(rel):
                     continue
                 p = os.path.join(folder, rel)
                 try:
@@ -167,7 +189,7 @@ class LiveCode:
                 if n > WALK_MAX:
                     return found
                 p = os.path.join(cur, f)
-                if not shown(os.path.relpath(p, folder)):
+                if not keep(os.path.relpath(p, folder)):
                     continue
                 try:
                     st = os.stat(p)
@@ -261,6 +283,40 @@ class LiveCode:
              "files": [dict(x) for x in reversed(list(files.values()))]}
         self.last[who] = p
         return p
+
+    def artifacts(self, agents, panes):
+        """[{path, mtime, size, agent}] of the artifacts the team made or changed: with git, the new or changed ones
+        (git status) from the last few days; without git, the ones changed since the first scan. agent: who made it,
+        or '' when that is not clear. The server keeps one entry per path and asks for the bytes again on a change."""
+        working = [a for a in agents if (panes.get(a) or {}).get("state") in ("working", "approval")]
+        screens = {a: (panes.get(a) or {}).get("text", "") for a in agents}
+        trees = self.worktrees(agents)
+        owned = {o for _, o, _ in trees if o}
+        seen = getattr(self, "art_seen", None)
+        first = seen is None
+        if first:
+            seen = self.art_seen = {}
+        now, out = self.now(), []
+        for folder, owner, is_git in trees:
+            found = self.candidates(folder, is_git, keep=artifact)
+            if found is None:
+                continue
+            for p, (mtime, size) in found.items():
+                if size > ARTIFACT_MAX or size == 0:
+                    continue
+                before = seen.get(p)
+                seen[p] = (mtime, size)
+                if before == (mtime, size) or (not is_git and (first or before is None and now - mtime > 60)):
+                    continue   # unchanged, or (no git) there before the team started
+                if is_git and now - mtime > ARTIFACT_DAYS * 86400:
+                    continue
+                rel = os.path.relpath(p, self.root).replace(os.sep, "/")
+                if rel.startswith("../"):
+                    continue
+                who = owner or self.guess(os.path.relpath(p, folder).replace(os.sep, "/"), working, screens, owned)
+                out.append({"path": rel, "mtime": int(mtime * 1000), "size": size, "agent": who})
+        out.sort(key=lambda f: f["mtime"], reverse=True)
+        return out[:20]
 
     def forget(self, agents):
         for a in list(self.last):

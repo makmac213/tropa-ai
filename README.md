@@ -538,6 +538,7 @@ If the project uses git, the team uses this workflow:
 
 - **You:** click the paperclip, drag a file, or paste a screenshot. TropaAI saves it in `docs/attachments/`.
 - **Agents:** use the `share_file` tool to show you files.
+- **Files that agents make:** screenshots, PDFs, slides, mockups and other files that agents make in the project show in **Files shared** in the side panel, with the name of the agent. When an agent changes the file, you see the new copy. The room watcher finds these files. Code files, folders such as `src/` and `node_modules/`, and files older than 3 days are not shown. Run `tropa update` in older projects.
 - Images show in the chat. TropaAI blocks scripts in shared files and does not share `.env` files or keys.
 
 ### Other functions
