@@ -5,6 +5,10 @@ You can save more than one account and switch between them, for example when one
 usage limit. The token in use is ~/.config/tropa/claude.token: start_agent.sh and the host helper read only
 that file, so switching an account copies its token there. Agents use the new token when they restart.
 
+Claude Code puts the "env" of ~/.claude/settings.json over the environment it starts with, so a token there
+would win over $CLAUDE_CODE_OAUTH_TOKEN. start_agent.sh therefore also passes the token in a settings file of
+its own (claude --settings FILE, which wins over ~/.claude/settings.json): see settings_file().
+
   ~/.config/tropa/claude-accounts/<name>.token   a saved account (mode 600, folder mode 700)
   ~/.config/tropa/claude.token                   the token in use (a copy of one account's token)
 
@@ -14,6 +18,8 @@ that file, so switching an account copies its token there. Agents use the new to
   claude_accounts.py remove NAME           delete NAME (if it is in use, agents use your normal sign-in)
   claude_accounts.py override              JSON: a token set somewhere that wins over the account in use
   claude_accounts.py import NAME           move the token in ~/.claude/settings.json into account NAME
+  claude_accounts.py settings-file         write the settings file for `claude --settings` and print its path
+                                           (exit 1 and no file when no account is in use)
 """
 import json, os, re, sys
 
@@ -21,6 +27,7 @@ sys.dont_write_bytecode = True
 BASE = os.environ.get("TROPA_KEYS_DIR") or os.path.expanduser("~/.config/tropa")
 DIR = os.path.join(BASE, "claude-accounts")
 IN_USE = os.path.join(BASE, "claude.token")
+RUN_SETTINGS = os.path.join(BASE, "claude-account.settings.json")
 CLAUDE_SETTINGS = os.environ.get("TROPA_CLAUDE_SETTINGS") or os.path.expanduser("~/.claude/settings.json")
 NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,40}")
 TOKEN_RE = re.compile(r"[\x21-\x7e]{20,400}")
@@ -151,8 +158,9 @@ def _settings():
 
 
 def override(environ=None):
-    """A token that wins over the account in use, or {}. Claude Code applies the "env" of ~/.claude/settings.json
-    to every session, and start_agent.sh keeps a CLAUDE_CODE_OAUTH_TOKEN that is already in the environment."""
+    """A Claude token set outside TropaAI, or {}: in the "env" of ~/.claude/settings.json (Claude Code in your own
+    terminals uses it), or in the environment of the helper. Agents use the account in use here all the same
+    (start_agent.sh passes it with --settings); without an account in use, they use this token."""
     env = (_settings().get("env") or {})
     t = str(env.get(TOKEN_VAR) or "").strip() if isinstance(env, dict) else ""
     if t:
@@ -161,6 +169,21 @@ def override(environ=None):
     if t:
         return {"where": "env", "masked": masked(t)}
     return {}
+
+
+def settings_file():
+    """Write {"env": {"CLAUDE_CODE_OAUTH_TOKEN": <token in use>}} (mode 600) for `claude --settings`, and return its
+    path. Settings given with --settings win over ~/.claude/settings.json and over the environment, so the account
+    in use here is the one the agents use. No account in use: the file is removed and '' is returned."""
+    t = _read(IN_USE)
+    if not t:
+        try:
+            os.remove(RUN_SETTINGS)
+        except OSError:
+            pass
+        return ""
+    _write(RUN_SETTINGS, json.dumps({"env": {TOKEN_VAR: t}}))
+    return RUN_SETTINGS
 
 
 def import_settings(name):
@@ -212,6 +235,11 @@ def main():
             print(f"🗑  removed the Claude account {rest[0]}")
         elif cmd == "override":
             print(json.dumps(override()))
+        elif cmd == "settings-file":
+            fp = settings_file()
+            if not fp:
+                sys.exit(1)
+            print(fp)
         elif cmd == "import" and rest:
             n = import_settings(rest[0])
             print(f"✅ moved the token from {CLAUDE_SETTINGS} into the account {n}; agents use it from their next start")

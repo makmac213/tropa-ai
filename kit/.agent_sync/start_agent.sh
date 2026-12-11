@@ -112,12 +112,16 @@ run_cli() {
                       ANTHROPIC_DEFAULT_OPUS_MODEL="$or_model" ANTHROPIC_DEFAULT_SONNET_MODEL="$or_model" ANTHROPIC_DEFAULT_HAIKU_MODEL="$or_model" \
                       ANTHROPIC_DEFAULT_FABLE_MODEL="$or_model" CLAUDE_CODE_SUBAGENT_MODEL="$or_model" \
                       claude ${res[@]+"${res[@]}"} $flags -n "$name" --model "$or_model" "$p"
-                  else   # long-lived login from `tropa claude-token set` (claude setup-token), so agents don't hit expired OAuth tokens
-                      local ctok="$HOME/.config/tropa/claude.token"
-                      if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -s "$ctok" ]; then
-                          export CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' < "$ctok")"; echo "🔑 using the long-lived Claude token (tropa claude-token)"
+                  else   # the Claude account in use (Settings → Claude accounts, tropa claude-token): a long-lived token
+                      # from `claude setup-token`. Passed with --settings, because Claude Code puts the "env" of
+                      # ~/.claude/settings.json over its environment: a token there would win over CLAUDE_CODE_OAUTH_TOKEN.
+                      local ctok="$HOME/.config/tropa/claude.token" cset=() csf=""
+                      if [ -s "$ctok" ]; then
+                          export CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' < "$ctok")"
+                          csf=$(python3 "$HERE/claude_accounts.py" settings-file 2>/dev/null) && [ -n "$csf" ] && cset=(--settings "$csf")
+                          echo "🔑 using the Claude account in use (⚙ Settings → Claude accounts)"
                       fi
-                      claude ${res[@]+"${res[@]}"} $flags -n "$name" ${model:+--model "$model"} "$p"; fi ;;
+                      claude ${res[@]+"${res[@]}"} $flags ${cset[@]+"${cset[@]}"} -n "$name" ${model:+--model "$model"} "$p"; fi ;;
         opencode) ( cd "$CODE" || exit 1; local ochelp; ochelp=$(opencode --help 2>&1)
                     # OpenCode 2.x: a private server per agent (each has its own config + tropa identity), and --auto
                     case "$ochelp" in *--standalone*) flags="$flags --standalone" ;; esac

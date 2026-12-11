@@ -659,7 +659,8 @@ Claude Code agents can use a long-lived token for each Claude account. Save more
 - Without a saved account, Claude agents use your normal Claude Code sign-in.
 - Agents on Ollama or OpenRouter do not use the account, and they do not restart.
 - TropaAI keeps the tokens in `~/.config/tropa/claude-accounts/`, readable only by you. The token in use is copied to `~/.config/tropa/claude.token`. The chat server sees only the names and the first and last characters of each token.
-- **A token in `~/.claude/settings.json`:** if its `env` sets `CLAUDE_CODE_OAUTH_TOKEN`, that token wins over the account in use, so a switch has no effect. Settings shows a warning. Click **Move it here** to save that token as an account and remove it from the file. TropaAI keeps a copy of the old file as `settings.json.tropa-backup`.
+- **A token in `~/.claude/settings.json`:** Claude Code puts the `env` of that file over its environment. So TropaAI gives each Claude agent the account in use with `claude --settings`, which wins over that file. You do not have to edit the file. Claude Code in your own terminals still uses the token in the file. Settings shows a note. Click **Move it here** to save that token as an account and remove it from the file. TropaAI keeps a copy of the old file as `settings.json.tropa-backup`.
+- The `--settings` file is `~/.config/tropa/claude-account.settings.json`, readable only by you. TropaAI writes it again each time a Claude agent starts.
 
 From a terminal: `tropa claude-token set work` (asks for the token), `tropa claude-token use personal`, `tropa claude-token list` and `tropa claude-token import`. After `use` in a terminal, restart the Claude agents yourself, for example with **Restart all** in the team bar.
 

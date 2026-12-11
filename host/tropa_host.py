@@ -1299,13 +1299,18 @@ class Host:
         convo = "\n\n".join(f"{'HUMAN' if m.get('role') != 'assistant' else 'YOU (earlier answer)'}: {m.get('content', '')}"
                              for m in (job.get("messages") or [])[-40:])
         prompt = f"The conversation so far:\n\n{convo}\n\nAnswer the human's last message with the JSON object."
-        env = dict(os.environ)
-        tok = os.path.expanduser("~/.config/tropa/claude.token")   # the long-lived login from `tropa claude-token set`
-        if not env.get("CLAUDE_CODE_OAUTH_TOKEN") and os.path.isfile(tok):
-            env["CLAUDE_CODE_OAUTH_TOKEN"] = open(tok).read().strip()
+        env, cset = dict(os.environ), []
+        try:   # the Claude account in use (Settings → Claude accounts): with --settings, so a token in ~/.claude/settings.json does not win
+            import claude_accounts as ca
+            fp = ca.settings_file()
+            if fp:
+                env["CLAUDE_CODE_OAUTH_TOKEN"] = ca._read(ca.IN_USE)
+                cset = ["--settings", fp]
+        except Exception as e:
+            log(f"claude account: {e}")
         import tempfile
         with tempfile.TemporaryDirectory(prefix="tropa-chat-") as cwd:   # an empty folder: nothing of yours to read
-            base = [exe, "-p", prompt, "--output-format", "json", "--system-prompt", system]
+            base = [exe, "-p", prompt, "--output-format", "json", "--system-prompt", system] + cset
             for extra in (["--tools", "", "--no-session-persistence"], ["--disallowedTools", "Bash,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Task"]):
                 try:
                     r = subprocess.run(base + extra, cwd=cwd, env=env, capture_output=True, text=True, timeout=200, stdin=subprocess.DEVNULL)
