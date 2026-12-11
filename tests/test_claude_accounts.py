@@ -69,6 +69,26 @@ class ClaudeAccountsTest(unittest.TestCase):
         self.assertEqual(self.ca.settings_file(), "")
         self.assertFalse(os.path.exists(fp), "the file goes with the account in use")
 
+    def test_active_from_the_command_line(self):
+        import subprocess
+        run = lambda: subprocess.run([sys.executable, self.ca.__file__, "active"], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(run(), "")
+        self.ca.add("work", A)
+        self.assertEqual(run(), "work")
+
+    def test_a_switch_updates_the_team_kits_before_the_agents_restart(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "host"))
+        import tropa_host as th
+        self.ca.add("work", A); self.ca.add("personal", B)
+        h, calls = th.Host.__new__(th.Host), []
+        h.update_kits = lambda: calls.append("kits")
+        h.http = lambda path, res: calls.append(("answer", res.get("ok")))
+        h.claude_account_job({"id": "1", "action": "use", "name": "personal"})
+        self.assertEqual(calls, ["kits", ("answer", True)], "the kits are current when the server restarts the agents")
+        calls.clear()
+        h.claude_account_job({"id": "2", "action": "use", "name": "nobody"})
+        self.assertEqual(calls, [("answer", False)], "a failed switch changes nothing")
+
     def test_bad_input(self):
         for name, tok in (("bad name", A), ("../x", A), (".hidden", A), ("ok", "short"), ("ok", "has space " + "x" * 30)):
             with self.assertRaises(ValueError):

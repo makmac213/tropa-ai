@@ -118,8 +118,11 @@ run_cli() {
                       local ctok="$HOME/.config/tropa/claude.token" cset=() csf=""
                       if [ -s "$ctok" ]; then
                           export CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' < "$ctok")"
+                          # an API key left in the environment (e.g. by the shell that started tmux) wins over the token
+                          unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
                           csf=$(python3 "$HERE/claude_accounts.py" settings-file 2>/dev/null) && [ -n "$csf" ] && cset=(--settings "$csf")
-                          echo "🔑 using the Claude account in use (⚙ Settings → Claude accounts)"
+                          local cname; cname=$(python3 "$HERE/claude_accounts.py" active 2>/dev/null)
+                          echo "🔑 using the Claude account ${cname:+\"$cname\" }(⚙ Settings → Claude accounts)"
                       fi
                       claude ${res[@]+"${res[@]}"} $flags ${cset[@]+"${cset[@]}"} -n "$name" ${model:+--model "$model"} "$p"; fi ;;
         opencode) ( cd "$CODE" || exit 1; local ochelp; ochelp=$(opencode --help 2>&1)

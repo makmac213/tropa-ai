@@ -512,6 +512,7 @@ class Host:
                 log(f"moved the Claude token from {ca.CLAUDE_SETTINGS} into the account {res['name']} (from the chat)")
             else:
                 raise ValueError(f"unknown action {action}")
+            self.kits_for_switch()
         except ValueError as e:
             res = {"ok": False, "error": str(e)}
         except Exception as e:
@@ -521,6 +522,15 @@ class Host:
             self.http(f"/host/claude-account/{job['id']}", res)
         except Exception as e:
             log(f"could not answer the chat: {e}")
+
+    def kits_for_switch(self):
+        """Before the agents restart on another account: bring every project's team kit up to this tropa. After an
+        update the background check does it only within minutes, and an older start_agent.sh can miss the account
+        (it did not pass --settings, so a token in ~/.claude/settings.json won)."""
+        try:
+            self.update_kits()
+        except Exception as e:
+            log(f"kit check before the account switch: {e}")
 
     def codex_account_job(self, job):
         """Save, sign in, use, remove a Codex account, or stop a sign-in, from the monitor (Settings → Codex accounts)."""
@@ -540,6 +550,8 @@ class Host:
                 xa.cancel_login(); log("Codex sign-in stopped (from the chat)")
             else:
                 raise ValueError(f"unknown action {action}")
+            if action in ("use", "remove"):
+                self.kits_for_switch()
         except ValueError as e:
             res = {"ok": False, "error": str(e)}
         except Exception as e:
@@ -1528,6 +1540,11 @@ class Host:
         """After tropa self-update (or a git pull): run `tropa update` in every project whose team kit and default
         skills are older than this tropa's, so nobody has to do it by hand. `tropa update` records what it installed
         in ~/.tropa/kit-stamps.json; a project that fails is retried only once tropa changes again."""
+        lock = self.__dict__.setdefault("_kits_lock", threading.Lock())
+        with lock:   # the background check and an account switch can both ask
+            self._update_kits()
+
+    def _update_kits(self):
         try:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import kit_stamp
