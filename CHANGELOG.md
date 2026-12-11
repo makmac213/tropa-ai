@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fixed: a Claude account switch had no effect when `~/.claude/settings.json` set `CLAUDE_CODE_OAUTH_TOKEN`.** Claude Code puts the `env` of that file over the token that TropaAI gave the agent. Now each Claude agent gets the account in use with `claude --settings`, which wins over that file, so you do not have to edit it. The New project chat uses the account in use too.
 - **Codex accounts.** Save more than one ChatGPT account for Codex agents in **Settings → Codex accounts**, and click **Use** to switch when one reaches its usage limit. **Sign in** adds an account in the browser without signing out of the one in use. A switch restarts the Codex agents, and each agent continues its conversation. From a terminal: `tropa codex-account`.
 - **Live code in the Team view.** Under each agent's terminal, you see the file that the agent changes, with the changed lines marked, and the files that it changed. It uses no tokens: the room watcher reads the files on your computer. Secret files are never shown, and lines that look like secrets are hidden. It is on by default. Turn it off in **Settings → Agents → Stream code changes**, or for one project in its team settings. Run `tropa update` in older projects.
 - **Clearer wording in the app.** The page, the chat notes from TropaAI and the watcher, error messages and the instructions that agents get now use Simplified Technical English: no contractions, shorter sentences and no idioms. Some labels change, for example **Do not ask** and **Do not allow**.

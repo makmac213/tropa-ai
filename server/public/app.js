@@ -2064,9 +2064,10 @@
       `${a.active ? '' : `<button type="button" class="linkbtn" data-ca-use="${esc(a.name)}">Use</button>`}<button type="button" class="linkbtn" data-ca-remove="${esc(a.name)}">Remove</button></div>`);
     if (!rows.length) rows.push(`<div class="set-status"><span class="st">${h.connected ? 'No accounts saved. Claude agents use your normal Claude Code sign-in.' : helperOff('the accounts cannot be shown')}</span></div>`);
     const o = ca.override;
-    if (o) rows.push(`<div class="set-status warn"><span class="st">${o.where === 'settings'
-      ? `<code>${esc(o.file)}</code> sets CLAUDE_CODE_OAUTH_TOKEN (<code>${esc(o.masked)}</code>). That token wins over the account in use here, so a switch does nothing until you move it.`
-      : `CLAUDE_CODE_OAUTH_TOKEN is set where TropaAI's helper runs (<code>${esc(o.masked)}</code>). Agents use it instead of the account in use here. Remove it from your shell profile, then restart TropaAI.`}</span>` +
+    const inUse = (ca.accounts || []).some((a) => a.active);
+    if (o) rows.push(`<div class="set-status"><span class="st">${o.where === 'settings'
+      ? `<code>${esc(o.file)}</code> sets CLAUDE_CODE_OAUTH_TOKEN (<code>${esc(o.masked)}</code>). ${inUse ? 'Claude agents use the account in use here. Claude Code in your own terminals uses that token.' : 'Claude agents use that token until you save an account here.'} Click <b>Move it here</b> to save it as an account.`
+      : `CLAUDE_CODE_OAUTH_TOKEN is set where TropaAI's helper runs (<code>${esc(o.masked)}</code>). ${inUse ? 'Claude agents use the account in use here instead.' : 'Claude agents use it until you save an account here.'}`}</span>` +
       `${o.where === 'settings' ? '<button type="button" class="linkbtn" data-ca-import>Move it here</button>' : ''}</div>`);
     box.innerHTML = rows.join('');
     $('#caAddBtn').disabled = !h.connected;

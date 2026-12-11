@@ -54,6 +54,21 @@ class ClaudeAccountsTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.base, "claude.token")))
         self.assertEqual(self.ca.accounts(), [])
 
+    def test_settings_file_for_claude_settings_flag(self):
+        """start_agent.sh passes this file with `claude --settings`: it wins over ~/.claude/settings.json."""
+        self.assertEqual(self.ca.settings_file(), "")   # no account in use: no file
+        self.ca.add("work", A)
+        fp = self.ca.settings_file()
+        with open(fp) as f:
+            self.assertEqual(json.load(f), {"env": {"CLAUDE_CODE_OAUTH_TOKEN": A}})
+        self.assertEqual(stat.S_IMODE(os.stat(fp).st_mode), 0o600)
+        self.ca.add("personal", B, use=True)
+        with open(self.ca.settings_file()) as f:
+            self.assertEqual(json.load(f)["env"]["CLAUDE_CODE_OAUTH_TOKEN"], B)
+        self.ca.remove("personal")
+        self.assertEqual(self.ca.settings_file(), "")
+        self.assertFalse(os.path.exists(fp), "the file goes with the account in use")
+
     def test_bad_input(self):
         for name, tok in (("bad name", A), ("../x", A), (".hidden", A), ("ok", "short"), ("ok", "has space " + "x" * 30)):
             with self.assertRaises(ValueError):
