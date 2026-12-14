@@ -233,6 +233,8 @@ def main():
         elif cmd == "remove" and rest:
             remove(rest[0])
             print(f"🗑  removed the Claude account {rest[0]}")
+        elif cmd == "active":
+            print(active())
         elif cmd == "override":
             print(json.dumps(override()))
         elif cmd == "settings-file":
