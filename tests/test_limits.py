@@ -36,3 +36,23 @@ class LimitTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RestartTest(unittest.TestCase):
+    def test_a_restart_keeps_held_messages_and_checks_the_limit_again(self):
+        from unittest import mock
+        w = rw.Watcher.__new__(rw.Watcher)
+        w.cfg = {"root": "/p", "human": "me", "room": "project:p"}
+        for d in ("held", "alerted", "auto_pressed", "model_switch", "worked", "nudges", "auth_alerted", "limit_alerted",
+                  "limit_since", "probe_at", "restarted_at", "real"):
+            setattr(w, d, {})
+        w.held["ada"] = "[tropa] 2 new messages from me"
+        w.limit_alerted["ada"], w.limit_since["ada"], w.probe_at["ada"] = "limit:5pm", ("limit:5pm", 1), 99
+        ok = mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch.object(rw.os.path, "isfile", return_value=True), mock.patch.object(rw.subprocess, "run", return_value=ok) as run, \
+                mock.patch.object(rw, "say"), mock.patch.object(rw, "log"):
+            w.restart("ada", quiet=True)
+        self.assertTrue(run.call_args[0][0][0].endswith("start_agent.sh"))
+        self.assertEqual(w.held, {"ada": "[tropa] 2 new messages from me"}, "typed in once the new CLI is ready")
+        self.assertEqual((w.limit_alerted, w.limit_since, w.probe_at), ({}, {}, {}))
+        self.assertIn("ada", w.restarted_at)

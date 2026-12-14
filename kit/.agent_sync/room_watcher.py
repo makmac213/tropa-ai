@@ -56,6 +56,7 @@ PANE_LINES = 60
 WORKING_FOR = 6.0         # screen changed within this many seconds -> "working"
 SILENT_AFTER = 45.0       # idle this long after working, with an unanswered assignment -> nudge
 MAX_NUDGES = 2            # per assignment; then tell the human
+RESTART_SETTLE = 45      # seconds after a restart before a limit on screen counts or held messages are typed in
 PROBE_EVERY = 30 * 60     # at a usage limit with no reset time on screen: check again this often
 HUNG_MIN = 30             # minutes "working" with nothing on screen changing but timers: interrupt the step (settings: hung_minutes)
 BOX = re.compile(r"[│┃║╭╮╰╯─━═┌┐└┘]+")
@@ -656,6 +657,7 @@ class Watcher:
         self.auth_alerted = {}  # agent -> auth-error line we already posted
         self.limit_alerted = {}  # agent -> the credit/usage/rate limit we already posted ("kind:resets")
         self.limit_since = {}    # agent -> (that limit, when we first saw it)
+        self.restarted_at = {}   # agent -> when restart() relaunched it (its CLI starts up; the old screen may still show)
         self.reconnected = {}   # agent -> time we last restarted it because its tropa connection was lost
         self.dismissed = {}     # agent -> (pop-up pattern, last press time, presses)
         self.model_switch = {}  # agent -> new model, applied once the agent is idle
@@ -859,6 +861,9 @@ class Watcher:
         self.since_compact[a] = True
         text += self.lead_compact_ask(a)
         if a in self.slash_busy:   # a slash command from the chat is running: don't type into its answer
+            self.held[a] = text
+            return
+        if time.time() - self.restarted_at.get(a, 0) < RESTART_SETTLE:   # its CLI is still starting: type it in once ready
             self.held[a] = text
             return
         if self.dismiss(a):
@@ -1228,7 +1233,8 @@ class Watcher:
             prev = self.panes.get(a)
             changed_at = now if not prev or prev["text"] != text else prev["changed_at"]
             state = "approval" if prompt else ("working" if now - changed_at < WORKING_FOR and prev else "idle")
-            lim = None if prompt else limit_in(rows)
+            # just restarted (e.g. on another account): the resumed conversation can still show the old limit error
+            lim = None if prompt or now - self.restarted_at.get(a, 0) < RESTART_SETTLE else limit_in(rows)
             self.panes[a] = {"text": text, "state": state, "prompt": prompt[0] if prompt else "", "changed_at": changed_at,
                              "limit": {"kind": lim[0], "text": lim[1], "resets": lim[2]} if lim else None}
             # auto-approve: press the CLI's "yes" once per prompt; if the prompt stays, fall back to asking
@@ -1295,7 +1301,7 @@ class Watcher:
                 log(f"{a} is on an approval prompt; posted to room")
             elif not prompt and not menu:
                 self.alerted.pop(a, None)
-                if a in self.held:
+                if a in self.held and now - self.restarted_at.get(a, 0) >= RESTART_SETTLE:   # its CLI is ready
                     self.deliver(a, self.held.pop(a), "held wake")
             if state == "idle" and not prompt and not popup and not menu and mcp_lost(rows) and time.time() - self.reconnected.get(a, 0) > 600:
                 self.reconnected[a] = time.time()
@@ -1388,8 +1394,12 @@ class Watcher:
         """Relaunch an agent's CLI in its tmux window (start_agent.sh replaces a running or dead window)."""
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", a or "") or not os.path.isfile(os.path.join(self.cfg["root"], "agents", a, "agent.json")):
             say(self.cfg, f"@{self.cfg['human']} there is no agent named `{a}` in this project."); return
-        for d in (self.held, self.alerted, self.auto_pressed, self.model_switch, self.worked, self.nudges, getattr(self, "auth_alerted", {})):
+        # messages held for it (at a usage limit, on a prompt) are kept: they are typed in once the new CLI is ready, so
+        # an agent restarted on another account gets what came in while it was at its limit. A limit is checked afresh.
+        for d in (self.alerted, self.auto_pressed, self.model_switch, self.worked, self.nudges, getattr(self, "auth_alerted", {}),
+                  self.limit_alerted, self.limit_since, self.probe_at):
             d.pop(a, None)
+        self.restarted_at[a] = time.time()
         r = subprocess.run([os.path.join(HERE, "start_agent.sh"), a], capture_output=True, text=True)
         if r.returncode != 0:
             err = (r.stdout + r.stderr).strip()[-400:]
