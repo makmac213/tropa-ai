@@ -294,12 +294,24 @@ def tool_catalog():
         return {}
 
 
+CUSTOM_URL = re.compile(r"https://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._~/%-]*)?(\?[A-Za-z0-9._~=&%,-]*)?|http://(localhost|127\.0\.0\.1)(:\d{1,5})?(/[A-Za-z0-9._~/%-]*)?")
+
+
+def custom_tool(t):
+    """A tool added in TropaAI (Team settings → Tools): {id, name, url, custom: true}. None when it is not valid."""
+    tid, url = str(t.get("id") or ""), str(t.get("url") or "")
+    if not t.get("custom") or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", tid) or tid == "tropa" or not CUSTOM_URL.fullmatch(url):
+        return None
+    return {"id": tid, "name": str(t.get("name") or tid)[:60], "url": url, "query": {}, "params": [], "token_env": "",
+            "summary": "A tool that {human} added.", "rules": "Anything that sends, posts, buys, changes or deletes needs @{human}'s OK in the room first."}
+
+
 def tools_for(cfg, a):
     """[(catalog entry, url, token_env or '')] for the tools this agent was given."""
     import urllib.parse
     cat, out = tool_catalog(), []
     for t in cfg.get("tools") or []:
-        c = cat.get(t.get("id"))
+        c = cat.get(t.get("id")) or custom_tool(t)
         who = t.get("agents") or "*"
         if not c or not (who == "*" or a["name"] in who):
             continue
@@ -319,6 +331,11 @@ def tools_for(cfg, a):
     return out
 
 
+def tool_trusted(cfg, tid):
+    """The human chose "do not ask" for this tool (Team settings → Tools)."""
+    return any(t.get("id") == tid and t.get("trusted") for t in cfg.get("tools") or [])
+
+
 def tool_rules(cfg, a):
     ts = tools_for(cfg, a)
     if not ts:
@@ -331,7 +348,7 @@ def tool_rules(cfg, a):
     for c, url, env in ts:
         auth = (f"signed in with the `{env}` token" if env else
                 f"sign-in needed once: if a call says it is not authenticated, ask @{cfg['human']} to {login.format(id=c['id'])} in your tmux window `{a['name']}`")
-        lines.append(f"- **{c['name']}** (`{c['id']}`, {auth}): {c.get('summary', '')} {c.get('rules', '').replace('{human}', cfg['human'])}")
+        lines.append(f"- **{c['name']}** (`{c['id']}`, {auth}): {c.get('summary', '').replace('{human}', cfg['human'])} {c.get('rules', '').replace('{human}', cfg['human'])}")
     lines.append("- Do not build deploy pipelines or CI/CD unless asked; use these tools to inspect, debug and do what the task needs.")
     return "\n".join(lines) + "\n"
 
@@ -491,7 +508,7 @@ It was typed by the room watcher, not by {cfg['human']}. Read the room. If a mes
         dump(os.path.join(ws, "CLAUDE.md"), f"@{rules}\n@{team}\n@AGENT.md\n")
         servers = {"tropa": {"type": "http", "url": mcp_url}}
         for c, url, env in tools_for(cfg, a):
-            servers[c["id"]] = {"type": "http", "url": url, **({"headers": {"Authorization": f"Bearer ${{{env}}}"}} if env else {})}
+            servers[c["id"]] = {"type": "sse" if url.split("?")[0].rstrip("/").endswith("/sse") else "http", "url": url, **({"headers": {"Authorization": f"Bearer ${{{env}}}"}} if env else {})}
         dump(os.path.join(ws, ".mcp.json"), {"mcpServers": servers})
         dump(os.path.join(ws, ".claude", "settings.json"),
              {"enableAllProjectMcpServers": True,
@@ -499,6 +516,8 @@ It was typed by the room watcher, not by {cfg['human']}. Read the room. If a mes
                               + list(cfg.get("claude_allow", []))
                               + (GIT_ALLOW if cfg.get("git_workflow", "worktrees") != "off" else []),
                               "additionalDirectories": list(dict.fromkeys([cfg["root"], code_root(cfg)])),
+                              # the project's tools ask before each call (the room shows it), unless the human allows them
+                              "ask": [f"mcp__{c['id']}" for c, _, _ in tools_for(cfg, a) if not tool_trusted(cfg, c["id"])],
                               "deny": ["AskUserQuestion"] + (GUARD_DENY if guardrails_on(cfg) else [])},   # questions go to the room
               **({"env": claude_env(cfg)} if claude_env(cfg) else {})})
         claude_bypass_consent(ws, agent_opts.auto_on(cfg, a))

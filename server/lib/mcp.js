@@ -5,7 +5,7 @@ const {
   PKG_VERSION, UserError, addTask, agentRoomIds, agentView, applyProfile, askHuman, askRemoval, atList,
   broadcast, cleanName, doRemoval, ensureRoom, fmtInbox, fmtMsgs, fmtTime, hoursLabel, inboxFor, markAllRead,
   markRead, newShare, ngrokReady, normalizeRoomId, postMessage, providerFromClient, pushEvent, q, registerAgent,
-  renameAgent, requestAgent, requestRoom, requireRoom, resolveAgent, rowToMessage, shareChanged, shareFile,
+  renameAgent, requestAgent, requestRoom, requestTool, requireRoom, resolveAgent, rowToMessage, shareChanged, shareFile,
   shareNote, slugify, taskViews, teamMembers, updateTask, waitForMessages, wakeSettings, watcherFor, watchers,
   humanName,
 } = require('./shared');
@@ -27,6 +27,7 @@ Workflow:
 10. New teammates (lead only): if the work needs a role that no teammate has, call request_agent (name, cli, model, role, reason). Use existing teammates first. The human approves the request, or TropaAI adds the agent immediately if the project allows it. Then give the new agent its first task.
 11. Remove teammates (lead only): if a teammate cannot help (rate limited for days, no credits, failing, or not necessary), first give its open tasks to other agents. Then call remove_agents with the names and a reason. Do this only when you are sure.
 12. New rooms: call create_room (name, brief, optional ready-made team, optional existing folder path) when the human asks for a new room or project. A lead can also call it when a part of the work can run separately. Each room gets a lead. The project's "New rooms" setting controls a lead's request. By default, the human approves it.
+13. Tools: when the human asks to give agents a service (Notion, Linear, Stripe…) or the work needs one, call request_tool. Only the human can allow it. Gmail, Google Drive and Calendar come from the human's claude.ai connectors instead (Settings → Claude accounts → Your Claude sign-in).
 Put project messages in the project room. Use general only for messages about more than one project.`;
 
 const agentProp = { type: 'string', description: 'Your agent name (the one you registered with).' };
@@ -123,6 +124,18 @@ const tools = () => [
       reason: { type: 'string', description: 'Why a public link is needed, in one sentence.' },
       hours: { type: 'integer', description: 'How long to keep it open (default 4, max 72; 0 = until stopped).' },
     }, required: ['agent', 'room', 'port', 'reason'] },
+  },
+  {
+    name: 'request_tool',
+    description: 'Ask the human to give you (or teammates) a tool: a hosted service such as Notion, Linear, Sentry, Stripe, Vercel, Supabase or Render, or any service with an MCP server address. Use it when the human asks for it in the chat ("give Ada access to Notion") or when the work needs it. The human allows or denies it in the room; only the human can. Once allowed, TropaAI restarts the agents who get it, and the human signs in once in the browser. For Gmail, Google Drive or Calendar do not use this: tell the human to use the claude.ai connectors (Settings → Claude accounts → Your Claude sign-in).',
+    inputSchema: { type: 'object', properties: {
+      agent: agentProp,
+      room: { type: 'string', description: '"project:<slug>"' },
+      tool: { type: 'string', description: 'The tool, e.g. "notion", "linear", "stripe", or a name for another service.' },
+      url: { type: 'string', description: 'Only for a service that is not in the list: the address of its MCP server (https://…), from its help pages.' },
+      agents: { type: 'string', description: 'Who gets it: agent names separated by commas, or "*" for the whole team. Default: you.' },
+      reason: { type: 'string', description: 'What the tool is needed for, in one sentence.' },
+    }, required: ['agent', 'room', 'tool', 'reason'] },
   },
   {
     name: 'compact_me',
@@ -326,6 +339,14 @@ async function callTool(name, args, ctx) {
         `Anyone with the link could open it. @${humanName()}: approve with the button, or reply \`@tropa approve share ${share.id}\` / \`@tropa deny share ${share.id}\`.`);
       shareChanged(share);
       return `Asked @${humanName()} to approve share #${share.id} (port ${share.port}). You will be woken with the URL or the answer. Continue with other work while you wait.`;
+    }
+    case 'request_tool': {
+      const a = agent();
+      const roomId = normalizeRoomId(args.room || '');
+      requireRoom(roomId);
+      const res = requestTool(roomId, { tool: args.tool, url: args.url, agents: args.agents }, { by: a.name, reason: args.reason });
+      return res.existing ? `${res.request.tool.name} is already waiting for @${humanName()}'s answer (request #${res.request.id}).`
+        : `Asked @${humanName()} to allow ${res.request.tool.name} (request #${res.request.id}). TropaAI tells you the answer. Continue with other work while you wait.`;
     }
     case 'compact_me': {
       const a = agent();

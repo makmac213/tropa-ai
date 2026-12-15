@@ -89,6 +89,37 @@ class ClaudeAccountsTest(unittest.TestCase):
         h.claude_account_job({"id": "2", "action": "use", "name": "nobody"})
         self.assertEqual(calls, [("answer", False)], "a failed switch changes nothing")
 
+    def test_your_claude_sign_in_with_connectors(self):
+        self.ca.add("work", A)
+        self.assertEqual(self.ca.mode(), "account")
+        self.ca.use_login()
+        self.assertEqual(self.ca.mode(), "login")
+        self.assertFalse(os.path.exists(os.path.join(self.base, "claude.token")), "no token: Claude Code uses its own sign-in")
+        self.assertEqual(self.ca.settings_file(), "", "no --settings file with a token")
+        self.assertEqual([a["active"] for a in self.ca.accounts()], [False], "the saved account is kept")
+        self.ca.add("personal", B)
+        self.assertEqual(self.ca.mode(), "login", "saving another account does not leave the sign-in")
+        self.ca.use("personal")
+        self.assertEqual((self.ca.mode(), self.in_use()), ("account", B))
+
+    def test_sign_in_status_leaves_tokens_out(self):
+        import shutil, stat as st
+        d = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, d, True)
+        fake = os.path.join(d, "claude")
+        with open(fake, "w") as f:
+            f.write('#!/bin/sh\nif [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then echo \'{"loggedIn": true, "authMethod": "oauth_token"}\'; '
+                    'else echo \'{"loggedIn": true, "authMethod": "claude.ai"}\'; fi\n')
+        os.chmod(fake, os.stat(fake).st_mode | st.S_IEXEC)
+        os.environ["CLAUDE_CODE_OAUTH_TOKEN"] = A
+        try:
+            self.assertEqual(self.ca.signin_status(fake), {"signed_in": True, "method": "claude.ai"})
+        finally:
+            os.environ.pop("CLAUDE_CODE_OAUTH_TOKEN")
+        with open(fake, "w") as f:
+            f.write('#!/bin/sh\necho \'{"loggedIn": false}\'\n')
+        self.assertEqual(self.ca.signin_status(fake)["signed_in"], False)
+        self.assertEqual(self.ca.signin_status(os.path.join(d, "missing")), {})
+
     def test_bad_input(self):
         for name, tok in (("bad name", A), ("../x", A), (".hidden", A), ("ok", "short"), ("ok", "has space " + "x" * 30)):
             with self.assertRaises(ValueError):

@@ -123,6 +123,11 @@ run_cli() {
                           csf=$(python3 "$HERE/claude_accounts.py" settings-file 2>/dev/null) && [ -n "$csf" ] && cset=(--settings "$csf")
                           local cname; cname=$(python3 "$HERE/claude_accounts.py" active 2>/dev/null)
                           echo "🔑 using the Claude account ${cname:+\"$cname\" }(⚙ Settings → Claude accounts)"
+                      elif [ -f "$HOME/.config/tropa/claude.login" ]; then
+                          # your Claude sign-in: it also loads the connectors of your claude.ai account (Gmail, Drive…).
+                          # A token or API key in the environment would be used instead and hide them.
+                          unset CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
+                          echo "🔑 using your Claude sign-in, with your claude.ai connectors (⚙ Settings → Claude accounts)"
                       fi
                       claude ${res[@]+"${res[@]}"} $flags ${cset[@]+"${cset[@]}"} -n "$name" ${model:+--model "$model"} "$p"; fi ;;
         opencode) ( cd "$CODE" || exit 1; local ochelp; ochelp=$(opencode --help 2>&1)

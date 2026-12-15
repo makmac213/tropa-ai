@@ -34,7 +34,7 @@ TropaAI starts a team of coding agents in tmux, one terminal for each agent. All
 [Work with your team](#work-with-your-team) ·
 [Models](#models) ·
 [Skills](#skills) ·
-[Tools](#optional-tools-vercel-supabase-render) ·
+[Tools](#optional-tools-notion-linear-gmail-and-more) ·
 [Other AI apps](#connect-other-ai-apps-mcp) ·
 [Commands](#commands) ·
 [Configuration](#configuration) ·
@@ -181,7 +181,7 @@ The chat runs on your computer with no tools in an empty folder, so it cannot ch
    - **Files** (optional). Mockups, docs and images go to `docs/attachments/`.
    - **Team.** Select a [ready-made team](#ready-made-teams) in **Start from**, or build your own team. Select the CLI, model and role for each agent. Give the ★ to one agent to make it the lead.
    - **Design system** (optional). Refer to [Design systems](#design-systems).
-   - **Tools** (optional). Refer to [Optional tools](#optional-tools-vercel-supabase-render).
+   - **Tools** (optional). Refer to [Optional tools](#optional-tools-notion-linear-gmail-and-more).
    - **Kickoff message.** TropaAI posts it as you when the team starts.
 3. Click **Create project**. The room shows the progress.
 4. Click **Team** to watch the agents work.
@@ -658,6 +658,7 @@ Claude Code agents can use a long-lived token for each Claude account. Save more
 3. **Switch:** click **Use** on a different account. TropaAI restarts the Claude agents of the running teams. Each agent continues its conversation. Agents that are paused because they are out of credits start again.
 
 - Without a saved account, Claude agents use your normal Claude Code sign-in.
+- **Your Claude sign-in** (the first row) gives Claude agents the connectors of your claude.ai account, such as Gmail. A token from `claude setup-token` does not. Refer to [Gmail, Google Drive and Calendar](#gmail-google-drive-and-calendar).
 - Agents on Ollama or OpenRouter do not use the account, and they do not restart.
 - TropaAI keeps the tokens in `~/.config/tropa/claude-accounts/`, readable only by you. The token in use is copied to `~/.config/tropa/claude.token`. The chat server sees only the names and the first and last characters of each token.
 - **A token in `~/.claude/settings.json`:** Claude Code puts the `env` of that file over its environment. So TropaAI gives each Claude agent the account in use with `claude --settings`, which wins over that file. You do not have to edit the file. Claude Code in your own terminals still uses the token in the file. Settings shows a note. Click **Move it here** to save that token as an account and remove it from the file. TropaAI keeps a copy of the old file as `settings.json.tropa-backup`.
@@ -836,19 +837,42 @@ ngrok config add-authtoken <token>     # free token: https://dashboard.ngrok.com
 
 ---
 
-## Optional tools: Vercel, Supabase, Render
+## Optional tools: Notion, Linear, Gmail and more
 
-When you create a project, you can give agents hosted MCP servers for these services:
+Agents can use hosted MCP servers for other services. You do not edit files to give agents a tool.
 
 | Tool | Agents can | Sign-in |
 |---|---|---|
 | **Vercel** | Check deployments, read logs, read docs and analytics | Browser (OAuth) |
 | **Supabase** | Read the schema, run SQL, manage edge functions. Read-only by default. | Browser, or `SUPABASE_ACCESS_TOKEN` |
 | **Render** | Read services, deploys, logs and metrics | Browser, or `RENDER_API_KEY` |
+| **Notion** | Search, read and write pages and databases | Browser (OAuth) |
+| **Linear** | Read and change issues, projects and comments | Browser (OAuth) |
+| **Sentry** | Read errors, stack traces and releases | Browser (OAuth) |
+| **Stripe** | Read customers, payments and invoices | Browser (OAuth) |
 
-- To sign in, the agent asks you in the room. Run the sign-in one time in its tmux window.
+**Give agents a tool:**
+
+1. In a project, open **⋯ → Tools for agents**. (You can also use Ctrl+K, or **Tools** in the team settings.)
+2. Turn a tool on. Choose who gets it: everyone or one agent.
+3. Click **Save**. The agents that got the tool restart. Each agent continues its conversation.
+4. Click **Sign in** next to the tool. The sign-in opens in your browser. Do this one time.
+
+- **Ask me before each use** is on by default: an agent asks you before each call to the tool. Turn it off for a tool that you trust.
+- **Another service:** open **Add another tool by its address** and paste the address of its MCP server (`https://…`).
+- **In the chat:** an agent can ask for a tool with `request_tool`. The room shows the request with **Allow** and **Deny**. Only you can answer. You can also type `@tropa approve tool 3` or `@tropa deny tool 3`.
+- **Agents on other CLIs** (Codex, Gemini and others) get the tools too. To sign them in, open the agent's screen in **▦ Team** and type `/mcp`.
 - Production deploys, migrations and deletions need your approval.
-- To change tools, edit `tools` in `.agent_sync/settings.json` and restart the agents.
+
+### Gmail, Google Drive and Calendar
+
+Claude agents can use the connectors of your claude.ai account, for example Gmail. These connectors come only with your Claude sign-in, not with a token from `claude setup-token`.
+
+1. Add the connector at claude.ai (**Settings → Connectors**), if you did not add it before.
+2. In TropaAI, go to **Settings → Claude accounts → Your Claude sign-in**. Click **Sign in** and finish the sign-in in your browser.
+3. Click **Use**. The Claude agents of the running teams restart and get every connector of your claude.ai account.
+
+To go back to a saved account, click **Use** on that account.
 
 ---
 
@@ -866,7 +890,7 @@ http://localhost:8888/mcp?agent=<name>&project=<project-slug>
 - `project`: the room's slug. For `project:my-app`, use `my-app`.
 - The transport is Streamable HTTP. TropaAI must be running.
 - TropaAI does not wake connected apps. Ask the app to check the room, or let it call `wait_for_messages`.
-- **Tools:** `register`, `check_inbox`, `read_messages`, `send_message`, `share_file`, `wait_for_messages`, `list_rooms`, `list_agents`, `join_room`, `set_status`, `rename`, `task_add`, `task_update`, `task_list`, `ask_human`, `request_share`, `create_room`.
+- **Tools:** `register`, `check_inbox`, `read_messages`, `send_message`, `share_file`, `wait_for_messages`, `list_rooms`, `list_agents`, `join_room`, `set_status`, `rename`, `task_add`, `task_update`, `task_list`, `ask_human`, `request_share`, `request_tool`, `create_room`.
 - A connected app can create a room with `create_room`: tell it to "make a room for this".
 - The server listens only on `localhost`. Apps on other computers cannot connect.
 

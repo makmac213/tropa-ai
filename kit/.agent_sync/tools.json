@@ -1,5 +1,5 @@
 {
-  "_comment": "Optional tools a project can give its agents. Each is an official hosted MCP server. Add more entries in the same shape. url params: {key} placeholders are filled from the project's settings (tools[].params); empty ones are dropped.",
+  "_comment": "Tools a project can give its agents (Team settings → Tools in TropaAI). Each is an official hosted MCP server with a browser sign-in. Add more entries in the same shape. url params: {key} placeholders are filled from the project's settings (tools[].params); empty ones are dropped. A tool the human adds by its address is saved in the project's settings with custom: true.",
   "tools": [
     {
       "id": "vercel",
@@ -17,12 +17,32 @@
       "name": "Supabase",
       "summary": "Postgres database, schema, SQL, edge functions, branches and docs.",
       "url": "https://mcp.supabase.com/mcp",
-      "query": {"project_ref": "{project_ref}", "read_only": "{read_only}", "features": "{features}"},
+      "query": {
+        "project_ref": "{project_ref}",
+        "read_only": "{read_only}",
+        "features": "{features}"
+      },
       "token_env": "SUPABASE_ACCESS_TOKEN",
       "params": [
-        {"key": "project_ref", "label": "Project ref", "hint": "scopes it to one project (recommended): Project Settings → General", "default": ""},
-        {"key": "read_only", "label": "Read-only", "type": "bool", "default": true, "hint": "queries run as a read-only Postgres user"},
-        {"key": "features", "label": "Tool groups", "default": "docs,database,debugging,development,functions,branching", "hint": "comma-separated; leave as is unless you know you need fewer"}
+        {
+          "key": "project_ref",
+          "label": "Project ref",
+          "hint": "scopes it to one project (recommended): Project Settings → General",
+          "default": ""
+        },
+        {
+          "key": "read_only",
+          "label": "Read-only",
+          "type": "bool",
+          "default": true,
+          "hint": "queries run as a read-only Postgres user"
+        },
+        {
+          "key": "features",
+          "label": "Tool groups",
+          "default": "docs,database,debugging,development,functions,branching",
+          "hint": "comma-separated; leave as is unless you know you need fewer"
+        }
       ],
       "docs": "https://supabase.com/docs/guides/getting-started/mcp",
       "rules": "Prefer a Supabase branch (not production) for schema changes. Applying migrations, writing to production data, or turning off read-only needs @{human}'s explicit OK. Never paste secrets or personal data into the chat."
@@ -37,6 +57,46 @@
       "params": [],
       "docs": "https://render.com/docs/mcp-server",
       "rules": "Use it to inspect services, deploys, logs and metrics. Creating services or databases, triggering deploys, or changing environment variables needs @{human}'s explicit OK."
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "summary": "Search, read and write pages and databases in your Notion workspace.",
+      "url": "https://mcp.notion.com/mcp",
+      "query": {},
+      "token_env": "",
+      "params": [],
+      "rules": "Read freely. Creating, changing or deleting pages or database entries needs @{human}'s explicit OK in the room first, unless the task says so."
+    },
+    {
+      "id": "linear",
+      "name": "Linear",
+      "summary": "Issues, projects, cycles and comments in Linear.",
+      "url": "https://mcp.linear.app/mcp",
+      "query": {},
+      "token_env": "",
+      "params": [],
+      "rules": "Read freely. Creating, closing or changing issues needs @{human}'s explicit OK in the room first, unless the task says so."
+    },
+    {
+      "id": "sentry",
+      "name": "Sentry",
+      "summary": "Errors, issues, stack traces and releases in Sentry.",
+      "url": "https://mcp.sentry.dev/mcp",
+      "query": {},
+      "token_env": "",
+      "params": [],
+      "rules": "Use it to look into errors. Resolving or ignoring issues needs @{human}'s explicit OK in the room first."
+    },
+    {
+      "id": "stripe",
+      "name": "Stripe",
+      "summary": "Customers, payments, products, invoices and Stripe docs.",
+      "url": "https://mcp.stripe.com",
+      "query": {},
+      "token_env": "",
+      "params": [],
+      "rules": "Read freely. Anything that creates, refunds, cancels or changes money, customers or products needs @{human}'s explicit OK in the room first. Never use live keys for tests."
     }
   ]
 }
