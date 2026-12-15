@@ -294,6 +294,16 @@
   </form>
 </dialog>
 
+<dialog id="toolsDlg" aria-labelledby="toolsTitle">
+  <form id="toolsForm" novalidate>
+    <h3 id="toolsTitle">Tools for this team</h3>
+    <p class="or-lead">Give agents access to services such as Notion, Linear or Stripe. Turn a tool on, choose who gets it, and click <b>Save</b>. Then click <b>Sign in</b> once: the sign-in opens in your browser. Nothing to edit by hand.</p>
+    <div id="toolsBody"><div class="or-status">Loading the tools…</div></div>
+    <div class="err" id="toolsErr"></div>
+    <div class="btns"><span style="flex:1"></span><button type="button" id="toolsClose">Close</button><button type="submit" class="primary" id="toolsSave">Save</button></div>
+  </form>
+</dialog>
+
 <dialog id="shareDlg">
   <form method="dialog" id="shareForm">
     <h3>Share a public link</h3>

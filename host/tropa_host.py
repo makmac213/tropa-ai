@@ -171,10 +171,17 @@ def claude_accounts_status():
     """Saved Claude accounts for the monitor: names and masked tokens, never a token."""
     try:
         import claude_accounts as ca
-        return {"accounts": ca.accounts(), "override": ca.override()}
+        st = ca.signin_state()
+        if st.get("done") or time.time() - _SIGNIN_AT["at"] > 60:   # `claude auth status` takes a moment: once a minute
+            _SIGNIN_AT.update(at=time.time(), info=ca.signin_status())
+        return {"accounts": ca.accounts(), "override": ca.override(), "mode": ca.mode(), "signin": _SIGNIN_AT["info"],
+                "signing_in": st if st.get("running") or st.get("error") else {}}
     except Exception as e:
         log(f"claude accounts: {e}")
         return {"accounts": [], "override": {}}
+
+
+_SIGNIN_AT = {"at": 0, "info": {}}
 
 
 def codex_accounts_status():
@@ -507,12 +514,23 @@ class Host:
             elif action == "remove":
                 ca.remove(name)
                 log(f"Claude account {name} removed (from the chat)")
+            elif action == "use_login":
+                ca.use_login()
+                log("Claude agents now use your Claude sign-in, with your claude.ai connectors (from the chat)")
+            elif action == "signin":
+                res["signing_in"] = ca.signin()
+                log("Claude sign-in started (from the chat): the browser opens")
+            elif action == "cancel_signin":
+                ca.cancel_signin()
             elif action == "import":
                 res["name"] = ca.import_settings(name)
                 log(f"moved the Claude token from {ca.CLAUDE_SETTINGS} into the account {res['name']} (from the chat)")
             else:
                 raise ValueError(f"unknown action {action}")
-            self.kits_for_switch()
+            if action not in ("signin", "cancel_signin"):
+                self.kits_for_switch()
+            else:
+                _SIGNIN_AT["at"] = 0
         except ValueError as e:
             res = {"ok": False, "error": str(e)}
         except Exception as e:
@@ -520,6 +538,33 @@ class Host:
         res.update(claude_accounts_status())
         try:
             self.http(f"/host/claude-account/{job['id']}", res)
+        except Exception as e:
+            log(f"could not answer the chat: {e}")
+
+    def project_tools_job(self, job):
+        """Team settings → Tools: show, change or sign in to the tools (hosted MCP servers) of a project."""
+        import project_tools as pt
+        action, res = job.get("action"), {"ok": True}
+        try:
+            root = self.project_root(slugify(job.get("project") or ""))
+            if not root:
+                raise ValueError("this project's folder was not found on this computer")
+            if action == "get":
+                res.update(pt.get(root))
+            elif action == "set":
+                res.update(pt.save(root, job.get("tools")))
+                log(f"[{job.get('project')}] tools: {', '.join(t['id'] for t in res['tools']) or 'none'} (from the chat)")
+                res.update(pt.get(root))
+            elif action == "signin":
+                res.update(pt.signin(root, str(job.get("id") or "")))
+            else:
+                raise ValueError(f"unknown action {action}")
+        except ValueError as e:
+            res = {"ok": False, "error": str(e)}
+        except Exception as e:
+            res = {"ok": False, "error": f"could not change the tools: {e}"}
+        try:
+            self.http(f"/host/project-tools/{job['id']}", res)
         except Exception as e:
             log(f"could not answer the chat: {e}")
 
@@ -1708,8 +1753,10 @@ class Host:
                     self.openrouter_job(job); continue
                 if job.get("type") == "api_key":
                     self.key_job(job); continue
-                if job.get("type") == "claude_account":
-                    self.claude_account_job(job); continue
+                if job.get("type") == "claude_account":   # a sign-in waits a few seconds for its link: don't hold up other jobs
+                    threading.Thread(target=self.claude_account_job, args=(job,), daemon=True).start(); continue
+                if job.get("type") == "project_tools":
+                    threading.Thread(target=self.project_tools_job, args=(job,), daemon=True).start(); continue
                 if job.get("type") == "codex_account":   # a sign-in waits up to a few seconds for codex to print its link
                     threading.Thread(target=self.codex_account_job, args=(job,), daemon=True).start(); continue
                 if job.get("type") == "pick_folder":   # waits for you in the dialog: don't hold up other jobs

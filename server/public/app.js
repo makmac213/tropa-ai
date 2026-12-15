@@ -60,6 +60,7 @@
     taskTab: localGet('airc.taskTab') === 'flow' ? 'flow' : 'board',
     questions: [],            // questions agents asked the human (open + answered in the last day)
     agentReqs: [],            // new teammates the lead asked for (request_agent)
+    toolReqs: [],             // tools an agent asked for (request_tool): only the human allows them
     roomReqs: [],             // new rooms a lead asked for (create_room)
     rmReqs: [],               // removals waiting for the human's confirmation
     attention: {},            // roomId -> { items, notes, limits, watching } (needs attention)
@@ -387,7 +388,7 @@
           ${showRoom ? `<span class="roomtag" data-room="${esc(m.room_id)}">${esc(roomLabel(m.room_id))}</span>` : ''}
           <span class="time" title="${new Date(m.created_at).toLocaleString()}">${fmtTime(m.created_at)}</span><a href="#m${m.id}" class="rid" data-jump="${m.id}" title="Message #${m.id}">#${m.id}</a>${pinMark(m)}</div>`}
         ${m.reply_to ? `<div class="quote" data-jump="${m.reply_to}">↩ ${parent ? `<b>${esc(parent.sender)}</b>: <span class="qtext">${esc(parent.content.slice(0, 140))}</span>` : `#${m.reply_to}`}</div>` : ''}
-        <div class="body">${md(msgText(m))}${kind === 'system' && !mentioned && !slashMsg ? `<span class="stime">${fmtTime(m.created_at)}</span>` : ''}</div>${rxHtml(m)}${attsHtml(m)}${shareActs(m)}${agentReqActs(m)}${roomReqActs(m)}${rmReqActs(m)}${screenQ(m)}${oq ? `${oq.options?.length ? `<div class="mq">${oq.options.map((o, i) => `<button type="button" class="qopt ${i + 1 === oq.recommended ? 'rec' : ''}" data-qans="${oq.id}" data-ans="${esc(`${i + 1}. ${o}`)}">${esc(o)}${i + 1 === oq.recommended ? ' <span class="mut">· suggested</span>' : ''}</button>`).join('')}</div>` : ''}<button type="button" class="qbadge" data-openq="${oq.id}">Waiting on you · ${agoShort(oq.created_at)} · ${oq.options?.length ? 'other answer' : 'answer'}</button>` : ''}
+        <div class="body">${md(msgText(m))}${kind === 'system' && !mentioned && !slashMsg ? `<span class="stime">${fmtTime(m.created_at)}</span>` : ''}</div>${rxHtml(m)}${attsHtml(m)}${shareActs(m)}${agentReqActs(m)}${toolReqActs(m)}${roomReqActs(m)}${rmReqActs(m)}${screenQ(m)}${oq ? `${oq.options?.length ? `<div class="mq">${oq.options.map((o, i) => `<button type="button" class="qopt ${i + 1 === oq.recommended ? 'rec' : ''}" data-qans="${oq.id}" data-ans="${esc(`${i + 1}. ${o}`)}">${esc(o)}${i + 1 === oq.recommended ? ' <span class="mut">· suggested</span>' : ''}</button>`).join('')}</div>` : ''}<button type="button" class="qbadge" data-openq="${oq.id}">Waiting on you · ${agoShort(oq.created_at)} · ${oq.options?.length ? 'other answer' : 'answer'}</button>` : ''}
       </div>
       ${actsHtml(m)}
     </div>`;
@@ -432,6 +433,14 @@
     if (!r) return '';
     if (r.status !== 'requested') return `<div class="sh-acts"><span class="sub">${r.status === 'created' ? `✓ created <button type="button" class="lnk" data-room="project:${esc(r.slug)}">#${esc(r.slug)}</button>` : '✗ denied'}</span></div>`;
     return `<div class="sh-acts"><button class="ok" data-rreq-approve="${r.id}">Start #${esc(r.slug)}</button><button data-rreq-deny="${r.id}">Deny</button></div>`;
+  }
+  function toolReqActs(m) {
+    if (m.sender !== 'tropa') return '';
+    const hit = String(m.content).match(/@tropa approve tool (\d+)/);
+    const r = hit && state.toolReqs.find((x) => x.id === Number(hit[1]) && x.message_id === m.id);
+    if (!r) return '';
+    if (r.status !== 'requested') return `<div class="sh-acts"><span class="sub">${r.status === 'approved' ? '✓ allowed' : '✗ denied'}</span></div>`;
+    return `<div class="sh-acts"><button class="ok" data-treq-approve="${r.id}">Allow ${esc(r.tool.name)}</button><button data-treq-deny="${r.id}">Deny</button></div>`;
   }
   function agentReqActs(m) {
     if (m.sender !== 'tropa') return '';
@@ -591,6 +600,7 @@
   async function refreshState() {
     api('/shares').then((r) => { state.shares = r; renderHeader(); }).catch(() => {});
     api('/agent-requests').then((r) => { state.agentReqs = r; renderMessages({ stick: false }); }).catch(() => {});
+    api('/tool-requests').then((r) => { state.toolReqs = r; renderMessages({ stick: false }); }).catch(() => {});
     api('/room-requests').then((r) => { state.roomReqs = r; renderMessages({ stick: false }); }).catch(() => {});
     api('/removal-requests').then((r) => { state.rmReqs = r; renderMessages({ stick: false }); }).catch(() => {});
     api('/questions').then((r) => { state.questions = r; renderSidebar(); renderHeader(); renderQPanel(); renderMessages({ stick: false }); }).catch(() => {});
@@ -742,6 +752,11 @@
       else if (e.type === 'room_request') {
         const i = state.roomReqs.findIndex((x) => x.id === e.request.id);
         if (i >= 0) state.roomReqs[i] = e.request; else state.roomReqs.push(e.request);
+        if (e.request.room_id === state.current) renderMessages({ stick: false });
+      }
+      else if (e.type === 'tool_request') {
+        const i = state.toolReqs.findIndex((x) => x.id === e.request.id);
+        if (i >= 0) state.toolReqs[i] = e.request; else state.toolReqs.push(e.request);
         if (e.request.room_id === state.current) renderMessages({ stick: false });
       }
       else if (e.type === 'agent_request') {
@@ -1513,7 +1528,7 @@
         <div class="ts-sec"><div class="ts-h">What you see</div>
           ${row('Stream code changes', sel('stream_code', [['', `as in Settings (${state.streamCode !== false ? 'on' : 'off'})`], ['on', 'on'], ['off', 'off']], s.stream_code || ''), 'Shows the file each agent changes under its screen. Uses no tokens. Secret files (.env, keys) are never shown.')}</div>
         <div class="ts-sec"><div class="ts-h">This project</div>
-          <div class="ts-links"><button type="button" class="linkbtn" data-projkeys>API keys</button><button type="button" class="linkbtn" data-fixteam title="Restart whatever stopped: the room watcher and any agent that crashed (they resume their conversation). Starts the team if it is not running.">Fix the team</button></div>
+          <div class="ts-links"><button type="button" class="linkbtn" data-projkeys>API keys</button><button type="button" class="linkbtn" data-projtools>Tools</button><button type="button" class="linkbtn" data-fixteam title="Restart whatever stopped: the room watcher and any agent that crashed (they resume their conversation). Starts the team if it is not running.">Fix the team</button></div>
           <div class="mut" style="font-size:12px">${t.watching ? `Running in tmux session <code>${esc(t.tmux_session || '')}</code>` : 'The room watcher is offline'}</div></div>
       </aside>`;
   }
@@ -2071,8 +2086,20 @@
     const rows = (ca.accounts || []).map((a) => `<div class="set-status"><b>${esc(a.name)}</b><span class="st"><code>${esc(a.masked)}</code>${a.active ? ' · <span class="ok">in use</span>' : ''}</span>` +
       `${a.active ? '' : `<button type="button" class="linkbtn" data-ca-use="${esc(a.name)}">Use</button>`}<button type="button" class="linkbtn" data-ca-remove="${esc(a.name)}">Remove</button></div>`);
     if (!rows.length) rows.push(`<div class="set-status"><span class="st">${h.connected ? 'No accounts saved. Claude agents use your normal Claude Code sign-in.' : helperOff('the accounts cannot be shown')}</span></div>`);
+    // your Claude sign-in (claude /login): the only way agents get the connectors of your claude.ai account (Gmail, Drive…)
+    if (h.connected && h.claude?.installed) {
+      const login = ca.mode === 'login', si = ca.signin, run = ca.signing_in;
+      const st = run?.running ? `Waiting for the sign-in in your browser…${run.url ? ` <a href="${esc(run.url)}" target="_blank" rel="noopener">Open the sign-in page</a>` : ''}`
+        : run?.error ? `<span class="err">${esc(run.error)}</span>`
+        : !si ? 'Checking…' : si.signed_in ? '<span class="ok">signed in</span>' : 'not signed in yet';
+      rows.unshift(`<div class="set-status"><b>Your Claude sign-in</b><span class="st">With the connectors of your claude.ai account (Gmail, Google Drive, Notion…). ${st}${login ? ' · <span class="ok">in use</span>' : ''}</span>` +
+        `${run?.running ? '<button type="button" class="linkbtn" data-ca-cancel>Stop</button>' : si && !si.signed_in ? '<button type="button" class="linkbtn" data-ca-signin>Sign in</button>' : ''}` +
+        `${login ? '' : `<button type="button" class="linkbtn" data-ca-login ${si?.signed_in ? '' : 'disabled title="Sign in first"'}>Use</button>`}</div>`);
+    }
     const o = ca.override;
     const inUse = (ca.accounts || []).some((a) => a.active);
+    if (o && ca.mode === 'login') rows.push(`<div class="set-status"><span class="st"><span class="err">${o.where === 'settings' ? `<code>${esc(o.file)}</code> sets` : 'Where TropaAI\'s helper runs,'} CLAUDE_CODE_OAUTH_TOKEN (<code>${esc(o.masked)}</code>), which hides your connectors.</span> ${o.where === 'settings' ? 'Click <b>Move it here</b> to save it as an account instead.' : 'Remove it from your shell settings, then start TropaAI again.'}</span>${o.where === 'settings' ? '<button type="button" class="linkbtn" data-ca-import>Move it here</button>' : ''}</div>`);
+    else
     if (o) rows.push(`<div class="set-status"><span class="st">${o.where === 'settings'
       ? `<code>${esc(o.file)}</code> sets CLAUDE_CODE_OAUTH_TOKEN (<code>${esc(o.masked)}</code>). ${inUse ? 'Claude agents use the account in use here. Claude Code in your own terminals uses that token.' : 'Claude agents use that token until you save an account here.'} Click <b>Move it here</b> to save it as an account.`
       : `CLAUDE_CODE_OAUTH_TOKEN is set where TropaAI's helper runs (<code>${esc(o.masked)}</code>). ${inUse ? 'Claude agents use the account in use here instead.' : 'Claude agents use it until you save an account here.'}`}</span>` +
@@ -2085,10 +2112,12 @@
     try {
       const r = await api('/host/claude-accounts', { method: 'POST', body });
       if (!r.ok) { $('#caErr').textContent = r.error || 'That did not work.'; return null; }
-      state.host = { ...state.host, claude_accounts: { accounts: r.accounts, override: r.override } };
+      state.host = { ...state.host, claude_accounts: { accounts: r.accounts, override: r.override, mode: r.mode, signin: r.signin, signing_in: r.signing_in } };
       renderClaudeAccounts();
-      const now = r.accounts.find((a) => a.active)?.name, n = r.restarted?.agents || 0;
-      infoInline(n ? `Claude agents now use ${now ? `"${now}"` : 'your normal sign-in'}: restarting ${n} agent${n === 1 ? '' : 's'}.` : now ? `Claude agents use "${now}" from their next start.` : 'Saved.');
+      if (['signin', 'cancel_signin'].includes(body.action)) return r;
+      const now = r.accounts.find((a) => a.active)?.name || (r.mode === 'login' ? 'your Claude sign-in, with your connectors' : ''), n = r.restarted?.agents || 0;
+      const what = now && r.mode !== 'login' ? `"${now}"` : now || 'your normal sign-in';
+      infoInline(n ? `Claude agents now use ${what}: restarting ${n} agent${n === 1 ? '' : 's'}.` : now ? `Claude agents use ${what} from their next start.` : 'Saved.');
       return r;
     } catch (err) { $('#caErr').textContent = err.message; return null; }
   }
@@ -2103,6 +2132,9 @@
   $('#caToken').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addClaudeAccount(); } });
   $('#claudeAcc').addEventListener('click', async (e) => {
     const u = e.target.closest('[data-ca-use]'), rm = e.target.closest('[data-ca-remove]'), im = e.target.closest('[data-ca-import]');
+    if (e.target.closest('[data-ca-signin]')) await claudeAccount({ action: 'signin' });
+    if (e.target.closest('[data-ca-cancel]')) await claudeAccount({ action: 'cancel_signin' });
+    if (e.target.closest('[data-ca-login]') && confirm('Switch Claude agents to your Claude sign-in?\n\nThey get the connectors of your claude.ai account, such as Gmail. The Claude agents of running teams restart now, and each agent continues its conversation.\n\nWhile this is in use, the saved accounts are not used. Click Use on one to switch back.')) await claudeAccount({ action: 'use_login' });
     if (u && confirm(`Switch Claude agents to the account "${u.dataset.caUse}"?\n\nThe Claude agents of running teams restart now. Each agent continues its conversation.`)) await claudeAccount({ action: 'use', name: u.dataset.caUse });
     if (rm) {
       const a = (state.host?.claude_accounts?.accounts || []).find((x) => x.name === rm.dataset.caRemove);
@@ -2840,6 +2872,13 @@
         catch (err) { alertInline(err.message); rr.disabled = false; }
         return;
       }],
+    ['[data-treq-approve],[data-treq-deny]', async (tr, e) => {
+        const id = tr.dataset.treqApprove || tr.dataset.treqDeny;
+        tr.disabled = true;
+        try { await api(`/tool-requests/${id}/${tr.dataset.treqApprove ? 'approve' : 'deny'}`, { method: 'POST', body: {} }); }
+        catch (err) { alertInline(err.message); tr.disabled = false; }
+        return;
+      }],
     ['[data-areq-approve],[data-areq-deny],[data-areq-edit]', async (ar, e) => {
         const id = ar.dataset.areqApprove || ar.dataset.areqDeny || ar.dataset.areqEdit;
         if (ar.dataset.areqEdit) { openAddAgent(state.agentReqs.find((x) => x.id === Number(id))); return; }
@@ -2861,6 +2900,7 @@
   const TEAM_CLICKS = [   // the team view and the team bar: agents, wake, restart, approvals, settings
     ['[data-addagent]', (el, e) => { openAddAgent(null); }],
     ['[data-projkeys]', (el, e) => { openProjectKeys(); return; }],
+    ['[data-projtools]', (el, e) => { openTools(); return; }],
     ['[data-clearfilter]', (el, e) => { state.teamFilter = ''; renderTeam(); }],
     ['[data-hideinactive]', (el, e) => { state.hideInactive = !state.hideInactive; localSet('airc.hideInactive', state.hideInactive ? 'on' : 'off'); renderTeam(); return; }],
     ['[data-model]', (mdb, e) => { openModelSwitch(mdb.dataset.model); }],
@@ -4310,6 +4350,93 @@
     } catch (err) { $('#deskErr').textContent = err.message; }
   });
   $('#deskClose').addEventListener('click', () => $('#deskDlg').close());
+  // ---------- Tools for a team: hosted MCP servers (Notion, Linear…) given to agents, changed here, no file editing ----------
+  const tl = { room: '', data: null, tools: [], busy: false };
+  const toolWho = (t) => (t.agents === '*' ? '*' : (t.agents || []).join(','));
+  function renderTools() {
+    const b = $('#toolsBody'), d = tl.data;
+    if (!d) { b.innerHTML = '<div class="or-status">Loading the tools…</div>'; $('#toolsSave').hidden = true; return; }
+    if (d.error) { b.innerHTML = `<div class="or-status">${esc(d.error)}</div>`; $('#toolsSave').hidden = true; return; }
+    $('#toolsSave').hidden = false;
+    const agents = d.agents || [], saved = new Set((d.tools || []).map((t) => t.id));
+    const whoSel = (t, i) => {
+      const cur = toolWho(t), opts = [['*', 'Everyone'], ...agents.map((a) => [a.name, a.name])];
+      if (cur && !opts.some(([v]) => v === cur)) opts.push([cur, `${cur.split(',').length} agents`]);
+      return `<select data-tool-who="${i}" aria-label="Who gets it">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    };
+    const row = (t, i, name, summary) => {
+      const on = !!t.on;
+      return `<div class="tl-row${on ? ' on' : ''}"><label class="tl-name"><input type="checkbox" data-tool-on="${i}" ${on ? 'checked' : ''}> <b>${esc(name)}</b></label>
+        <div class="tl-sum">${esc(summary)}${t.custom ? ` <code>${esc(t.url)}</code>` : ''}</div>
+        ${on ? `<div class="tl-ctl">${whoSel(t, i)}<label class="ts-check" title="Off: agents use it without asking you first"><input type="checkbox" data-tool-ask="${i}" ${t.trusted ? '' : 'checked'}> Ask me before each use</label>
+          ${saved.has(t.id) ? `<button type="button" class="linkbtn" data-tool-signin="${esc(t.id)}">Sign in</button>` : '<span class="mut">Save first, then sign in</span>'}
+          ${t.custom ? `<button type="button" class="linkbtn" data-tool-del="${i}">Remove</button>` : ''}</div>` : ''}</div>`;
+    };
+    const cat = new Map((d.catalog || []).map((c) => [c.id, c]));
+    b.innerHTML = `<div class="tl-list">${tl.tools.map((t, i) => { const c = cat.get(t.id); return row(t, i, c?.name || t.name || t.id, c?.summary || (t.custom ? 'A tool you added.' : '')); }).join('')}</div>
+      <details class="tl-add"><summary>Add another tool by its address</summary>
+        <p class="mut">The service's help pages give the address of its MCP server (it starts with https://). Only add services you trust: agents act with your account.</p>
+        <div class="tl-addrow"><input id="tlName" placeholder="Name, e.g. Asana" maxlength="60" autocomplete="off"><input id="tlUrl" placeholder="https://…/mcp" maxlength="400" autocomplete="off" spellcheck="false"><button type="button" id="tlAdd">Add</button></div></details>
+      <p class="mut tl-gmail"><b>Gmail, Google Drive or Calendar?</b> Use the connectors of your claude.ai account: <button type="button" class="linkbtn" data-tool-connectors>Settings → Claude accounts → Your Claude sign-in</button>. Claude agents then get every connector you added at claude.ai.</p>
+      ${agents.some((a) => a.tool !== 'claude') ? '<p class="mut">Agents on other CLIs (Codex, Gemini…) get the tools too. To sign them in, open their screen in ▦ Team and type <code>/mcp</code>.</p>' : ''}`;
+  }
+  async function openTools(room = state.current) {
+    tl.room = room; tl.data = null; tl.tools = []; $('#toolsErr').textContent = ''; renderTools(); $('#toolsDlg').showModal();
+    try {
+      const d = await api(`/rooms/${encodeURIComponent(room)}/tools`);
+      tl.data = d.ok === false ? { error: d.error || 'The tools could not be loaded.' } : d;
+      if (d.ok !== false) {
+        const have = new Map((d.tools || []).map((t) => [t.id, t]));
+        tl.tools = [...(d.catalog || []).map((c) => ({ ...(have.get(c.id) || { id: c.id, agents: '*', params: {} }), on: have.has(c.id) })),
+          ...(d.tools || []).filter((t) => t.custom).map((t) => ({ ...t, on: true }))];
+      }
+    } catch (err) { tl.data = { error: err.message }; }
+    if (tl.room === room) renderTools();
+  }
+  $('#toolsBody').addEventListener('change', (e) => {
+    const el = e.target, i = Number(el.dataset.toolOn ?? el.dataset.toolWho ?? el.dataset.toolAsk);
+    if (el.dataset.toolOn != null) tl.tools[i].on = el.checked;
+    else if (el.dataset.toolWho != null) tl.tools[i].agents = el.value === '*' ? '*' : el.value.split(',');
+    else if (el.dataset.toolAsk != null) tl.tools[i].trusted = !el.checked;
+    else return;
+    renderTools();
+  });
+  $('#toolsBody').addEventListener('click', async (e) => {
+    const del = e.target.closest('[data-tool-del]'), si = e.target.closest('[data-tool-signin]');
+    if (e.target.closest('[data-tool-connectors]')) { $('#toolsDlg').close(); openSettings(); setTimeout(() => $('#claudeAcc')?.scrollIntoView({ block: 'center' }), 150); return; }
+    if (del) { tl.tools.splice(Number(del.dataset.toolDel), 1); renderTools(); return; }
+    if (e.target.id === 'tlAdd') {
+      const name = $('#tlName').value.trim(), url = $('#tlUrl').value.trim();
+      if (!name || !/^https:\/\/\S+$/.test(url)) { $('#toolsErr').textContent = 'Give the tool a name and an address that starts with https://'; return; }
+      tl.tools.push({ id: '', name, url, custom: true, agents: '*', on: true }); $('#toolsErr').textContent = ''; renderTools(); return;
+    }
+    if (si) {
+      si.disabled = true; $('#toolsErr').textContent = '';
+      try {
+        const r = await api(`/rooms/${encodeURIComponent(tl.room)}/tools/signin`, { method: 'POST', body: { id: si.dataset.toolSignin } });
+        if (r.ok === false) $('#toolsErr').textContent = r.error || 'The sign-in did not start.';
+        else if (r.how) infoInline(r.how);
+        else {
+          si.outerHTML = `<span class="mut">${r.url ? `Your browser opens the sign-in. Not open? <a href="${esc(r.url)}" target="_blank" rel="noopener">Open it here</a>.` : 'Your browser opens the sign-in. Finish it there.'} Then click <b>Restart all</b> in ▦ Team if an agent still cannot use it.</span>`;
+          return;
+        }
+      } catch (err) { $('#toolsErr').textContent = err.message; }
+      si.disabled = false;
+    }
+  });
+  $('#toolsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (tl.busy || !tl.data || tl.data.error) return;
+    tl.busy = true; $('#toolsSave').disabled = true; $('#toolsErr').textContent = '';
+    try {
+      const tools = tl.tools.filter((t) => t.on).map(({ on, ...t }) => t);
+      const r = await api(`/rooms/${encodeURIComponent(tl.room)}/tools`, { method: 'POST', body: { tools } });
+      if (r.ok === false) $('#toolsErr').textContent = r.error || 'The tools could not be saved.';
+      else { infoInline(r.changed?.length ? `Saved. Restarting ${r.changed.join(', ')} to load the tools.` : 'Saved.'); await openTools(tl.room); }
+    } catch (err) { $('#toolsErr').textContent = err.message; }
+    tl.busy = false; $('#toolsSave').disabled = false;
+  });
+  $('#toolsClose').addEventListener('click', () => $('#toolsDlg').close());
 
   async function openNewProject() {
     document.querySelector('input[name="npMode"][value="new"]').checked = true; delete $('#npName').dataset.touched;
@@ -4481,6 +4608,7 @@
       add('This project', 'Skills', () => $('#skillsBtn').click(), '', RIC.act);
       add('This project', 'Download the chat', () => downloadTranscript('md'), 'Markdown', RIC.act);
       add('This project', 'Connect Claude Desktop', () => openDesktop(), 'chat with the team from the app', RIC.act);
+      add('This project', 'Tools for agents', () => openTools(), 'Notion, Linear, Gmail…', RIC.act);
       for (const m of (state.pins[state.current] || []).slice(0, 6)) add('Pinned', shortText(msgText(m).replace(/\s+/g, ' '), 70), () => jumpToMsg(m.id), m.sender_kind === 'system' ? 'TropaAI' : m.sender, HICON.pin);
       if (!simple()) add('This project', 'Share a link to an app', () => $('#shareBtn').click(), '', RIC.act);
       const arch = state.rooms.find((x) => x.id === state.current)?.archived_at;
@@ -4552,7 +4680,7 @@
     const toMe = !!me && ments.includes(me);
     if (m.sender_kind === 'system' && SLASH_ASK.test(m.content)) return 'slashask';
     if (m.sender_kind === 'system' && SLASH_ANS.test(m.content)) return 'slashans';
-    if (m.sender_kind === 'system') return toMe || /^(?:👑|↻) /.test(m.content) || shareActs(m) || agentReqActs(m) || roomReqActs(m) || rmReqActs(m) ? 'note' : 'quiet';
+    if (m.sender_kind === 'system') return toMe || /^(?:👑|↻) /.test(m.content) || shareActs(m) || agentReqActs(m) || toolReqActs(m) || roomReqActs(m) || rmReqActs(m) ? 'note' : 'quiet';
     if (toMe || state.questions.some((q) => q.message_id === m.id)) return 'agent';
     const toAgents = ments.some((x) => agents.has(x) && x !== m.sender.toLowerCase());
     if (lead && m.sender.toLowerCase() === lead && !toAgents) return 'agent';
@@ -4603,7 +4731,7 @@
     }
     const parent = m.reply_to ? findMsg(m.reply_to) : null;
     const quote = m.reply_to ? `<div class="quote" data-jump="${m.reply_to}">↩ ${parent ? `<b>${esc(parent.sender)}</b>: <span class="qtext">${esc(parent.content.slice(0, 140))}</span>` : 'an earlier message'}</div>` : '';
-    const extras = `${rxHtml(m)}${attsHtml(m)}${shareActs(m)}${agentReqActs(m)}${roomReqActs(m)}${rmReqActs(m)}`;
+    const extras = `${rxHtml(m)}${attsHtml(m)}${shareActs(m)}${agentReqActs(m)}${toolReqActs(m)}${roomReqActs(m)}${rmReqActs(m)}`;
     const adv = !simple(), rid = `<a href="#m${m.id}" class="srid" data-jump="${m.id}" title="Message #${m.id}: copy or search this number to find it again">#${m.id}</a>`;
     const when = `<span class="st" title="${new Date(m.created_at).toLocaleString()}">${fmtTime(m.created_at)}</span>${rid}`;
     if (k === 'mine') return `<div class="sm sm-me" id="m${m.id}" data-id="${m.id}">${quote}<div class="sb body">${md(m.content)}</div><div class="smeta">${pinMark(m)}${adv ? when : rid}</div>${extras}${actsHtml(m)}</div>`;
@@ -4793,7 +4921,7 @@
     const paused = t.settings?.wake === 'paused';
     return [
       ['tasks', 'Task board', open ? `${open} open` : ''], ['docs', 'Docs', ''], ['skills', 'Skills', ''], ['questions', 'Questions', oq ? `${oq} waiting` : ''],
-      ['search', 'Search this chat', ''], ['transcript', 'Download the chat', ''], ['desktop', 'Connect Claude Desktop', ''], '-',
+      ['tools', 'Tools for agents', ''], ['search', 'Search this chat', ''], ['transcript', 'Download the chat', ''], ['desktop', 'Connect Claude Desktop', ''], '-',
       ['pause', paused ? 'Resume the room' : 'Pause the room', ''], ['fix', 'Fix the team', ''],
       ['archive', state.rooms.find((r) => r.id === state.current)?.archived_at ? 'Unarchive the project' : 'Archive the project', ''], ['autoscroll', autoScroll ? 'Keep the chat still' : 'Follow new messages', ''], '-',
       ['delete', 'Delete the project…', ''], '-',
@@ -4827,6 +4955,7 @@
       case 'search': $('#search').classList.add('show'); $('#search').focus(); break;
       case 'transcript': downloadTranscript('md'); break;
       case 'desktop': openDesktop(); break;
+      case 'tools': openTools(); break;
       case 'pause': setPaused((state.team[state.current]?.settings?.wake) !== 'paused'); break;
       case 'fix': { const x = document.createElement('button'); x.dataset.fixteam = '1'; x.hidden = true; document.body.append(x); x.click(); setTimeout(() => x.remove(), 5000); infoInline('Checking the team… what was fixed shows in the chat.'); break; }
       case 'autoscroll': $('#asBtn').click(); break;

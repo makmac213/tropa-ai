@@ -20,13 +20,26 @@ its own (claude --settings FILE, which wins over ~/.claude/settings.json): see s
   claude_accounts.py import NAME           move the token in ~/.claude/settings.json into account NAME
   claude_accounts.py settings-file         write the settings file for `claude --settings` and print its path
                                            (exit 1 and no file when no account is in use)
+  claude_accounts.py use-login             agents use your Claude sign-in (claude /login), which also loads the
+                                           connectors of your claude.ai account (Gmail, Drive…); a setup token cannot
+  claude_accounts.py mode                  "account", "login" or "" (nothing chosen: the normal sign-in)
+
+Your Claude sign-in ("login" mode): ~/.config/tropa/claude.login is there and no token is in use. start_agent.sh then
+also clears CLAUDE_CODE_OAUTH_TOKEN and API keys from the agent's environment, because any of them would hide the
+connectors.
 """
-import json, os, re, sys
+import json, os, re, shutil, subprocess, sys, time
 
 sys.dont_write_bytecode = True
 BASE = os.environ.get("TROPA_KEYS_DIR") or os.path.expanduser("~/.config/tropa")
 DIR = os.path.join(BASE, "claude-accounts")
 IN_USE = os.path.join(BASE, "claude.token")
+LOGIN_MODE = os.path.join(BASE, "claude.login")
+SIGNIN_LOG = os.path.join(BASE, "claude-signin.log")
+SIGNIN_TIMEOUT = 15 * 60
+HIDE_VARS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+URL_RE = re.compile(r"https://\S+")
+_SIGNIN = {}   # the `claude auth login` this process started: {proc, started}
 RUN_SETTINGS = os.path.join(BASE, "claude-account.settings.json")
 CLAUDE_SETTINGS = os.environ.get("TROPA_CLAUDE_SETTINGS") or os.path.expanduser("~/.claude/settings.json")
 NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,40}")
@@ -124,8 +137,9 @@ def add(name, token, use=False):
             raise ValueError(f"this token is already saved as {n}")
     was_active = bool(_read(IN_USE)) and _read(_path(name)) == _read(IN_USE)
     _write(_path(name), token)
-    if use or was_active or not _read(IN_USE):   # a new token for the account in use replaces it
+    if use or was_active or not (_read(IN_USE) or os.path.exists(LOGIN_MODE)):   # a new token for the account in use replaces it
         _write(IN_USE, token)
+        _drop(LOGIN_MODE)
     return accounts()
 
 
@@ -134,7 +148,105 @@ def use(name):
     if not t:
         raise ValueError(f"no Claude account named {name}")
     _write(IN_USE, t)
+    _drop(LOGIN_MODE)
     return accounts()
+
+
+def _drop(fp):
+    try:
+        os.remove(fp)
+    except OSError:
+        pass
+
+
+def use_login():
+    """Agents use your Claude sign-in (claude /login) instead of a saved token. The saved accounts are kept."""
+    _drop(IN_USE)
+    _write(LOGIN_MODE, "login")
+    settings_file()
+    return accounts()
+
+
+def mode():
+    """"account" (a saved token is in use), "login" (your Claude sign-in, with connectors) or "" (neither chosen)."""
+    if _read(IN_USE):
+        return "account"
+    return "login" if os.path.exists(LOGIN_MODE) else ""
+
+
+def _clean_env():
+    return {k: v for k, v in os.environ.items() if k not in HIDE_VARS}
+
+
+def signin_status(claude="claude"):
+    """Is Claude Code signed in with a Claude account (what loads your connectors)? {signed_in, method} or {} when
+    Claude Code is missing. A token in the environment is left out, as start_agent.sh does in login mode."""
+    exe = shutil.which(claude)
+    if not exe:
+        return {}
+    try:
+        r = subprocess.run([exe, "auth", "status", "--json"], capture_output=True, text=True, timeout=20,
+                           stdin=subprocess.DEVNULL, env=_clean_env(), cwd=os.path.expanduser("~"))
+        data = json.loads(r.stdout or "{}")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {"signed_in": False, "method": ""}
+    method = str(data.get("authMethod") or "")
+    token = method in ("oauth_token", "api_key", "apiKey", "apiKeyHelper")   # these never load connectors
+    return {"signed_in": bool(data.get("loggedIn")) and not token, "method": method[:40]}
+
+
+def signin(claude="claude", wait_url=6.0):
+    """Start `claude auth login` (Claude subscription). It opens the browser on this computer."""
+    exe = shutil.which(claude)
+    if not exe:
+        raise ValueError("Claude Code is not installed on this computer")
+    cancel_signin()
+    os.makedirs(BASE, mode=0o700, exist_ok=True)
+    with open(SIGNIN_LOG, "wb") as out:
+        proc = subprocess.Popen([exe, "auth", "login", "--claudeai"], stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=subprocess.STDOUT, env=_clean_env(), start_new_session=True)
+    _SIGNIN.update(proc=proc, started=time.time())
+    end = time.time() + wait_url
+    while time.time() < end and not _signin_url() and proc.poll() is None:
+        time.sleep(0.2)
+    return signin_state()
+
+
+def _signin_url():
+    try:
+        with open(SIGNIN_LOG, encoding="utf-8", errors="replace") as f:
+            m = URL_RE.search(f.read())
+        return m.group(0).rstrip(".,)") if m else ""
+    except OSError:
+        return ""
+
+
+def signin_state():
+    """{running, url, started} while `claude auth login` runs, {done: True, ok} once it ended, or {}."""
+    proc = _SIGNIN.get("proc")
+    if not proc:
+        return {}
+    if proc.poll() is None and time.time() - _SIGNIN["started"] > SIGNIN_TIMEOUT:
+        cancel_signin()
+        return {"done": True, "ok": False, "error": "the sign-in took longer than 15 minutes and was stopped"}
+    if proc.poll() is None:
+        return {"running": True, "url": _signin_url(), "started": int(_SIGNIN["started"] * 1000)}
+    ok = proc.returncode == 0
+    _SIGNIN.clear()
+    _drop(SIGNIN_LOG)
+    return {"done": True, "ok": ok, **({} if ok else {"error": "claude auth login stopped before the sign-in was done"})}
+
+
+def cancel_signin():
+    proc = _SIGNIN.pop("proc", None)
+    _SIGNIN.clear()
+    if proc and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill(); proc.wait()
+    _drop(SIGNIN_LOG)
 
 
 def remove(name):
@@ -235,6 +347,11 @@ def main():
             print(f"🗑  removed the Claude account {rest[0]}")
         elif cmd == "active":
             print(active())
+        elif cmd == "use-login":
+            use_login()
+            print("✅ Claude agents use your Claude sign-in from their next start (your claude.ai connectors work)")
+        elif cmd == "mode":
+            print(mode())
         elif cmd == "override":
             print(json.dumps(override()))
         elif cmd == "settings-file":

@@ -1362,7 +1362,7 @@ const CMD_RE = /@watcher\s+(approve|yes|allow|always|deny|no|reject)\s+@?([A-Za-
 const CMD_ACT = { approve: 'yes', yes: 'yes', allow: 'yes', always: 'always', deny: 'no', no: 'no', reject: 'no' };
 bus.on('message', (m) => {
   if (m.sender_kind === 'system') return;
-  if (m.sender_kind === 'human' && /@tropa\b/i.test(m.content) && (shareCommand(m) || agentCommand(m))) return;
+  if (m.sender_kind === 'human' && /@tropa\b/i.test(m.content) && (shareCommand(m) || agentCommand(m) || toolCommand(m))) return;
   if (m.sender_kind === 'human' && restartCommand(m)) return;   // "restart @backend2": done here, not a message for it
   if (m.sender_kind === 'human' && leadCommand(m)) return;   // "pass the lead to @agent2": done here, not a message for the old lead
   if (m.sender_kind === 'human' && removalCommand(m)) return;   // "remove x and y from the room" → a confirmation card   // not a message for the agents
@@ -2037,7 +2037,10 @@ function sanitizeClaudeAccounts(c) {
   const str = (v, n) => String(v ?? '').slice(0, n);
   const o = c.override && typeof c.override === 'object' && c.override.masked ? { where: c.override.where === 'env' ? 'env' : 'settings', file: str(c.override.file, 300), masked: str(c.override.masked, 40) } : null;
   return { accounts: (Array.isArray(c.accounts) ? c.accounts : []).slice(0, 20).map((a) => ({ name: str(a?.name, 40), masked: str(a?.masked, 40), active: a?.active === true })).filter((a) => a.name),
-    override: o };
+    override: o, mode: ['account', 'login'].includes(c.mode) ? c.mode : '',
+    signin: c.signin && typeof c.signin === 'object' && 'signed_in' in c.signin ? { signed_in: c.signin.signed_in === true, method: str(c.signin.method, 40) } : null,
+    signing_in: c.signing_in && typeof c.signing_in === 'object' && (c.signing_in.running || c.signing_in.error)
+      ? { running: c.signing_in.running === true, url: /^https:\/\//.test(c.signing_in.url || '') ? str(c.signing_in.url, 2000) : '', error: str(c.signing_in.error, 300) } : null };
 }
 /** Restart the agents of one CLI (claude, codex) in every running team (not those on Ollama or OpenRouter), so they
  * use the account now in use. An agent paused as out of credits is resumed first. Returns { rooms, agents }. */
@@ -2062,21 +2065,24 @@ function restartClaudeAgents(why, tool = 'claude') {
 api.post('/host/claude-accounts', wrap(async (req) => {
   needHost();
   const b = req.body || {};
-  const action = ['add', 'use', 'remove', 'import'].includes(b.action) ? b.action : '';
+  const action = ['add', 'use', 'remove', 'import', 'use_login', 'signin', 'cancel_signin'].includes(b.action) ? b.action : '';
   if (!action) throw new UserError('unknown action');
-  const name = String(b.name || '').trim();
-  if (!/^[A-Za-z0-9._-]{1,40}$/.test(name) || name.startsWith('.')) throw new UserError('give the account a short name: letters, numbers, dots, dashes or underscores (up to 40), e.g. work');
+  const named = ['add', 'use', 'remove', 'import'].includes(action);
+  const name = named ? String(b.name || '').trim() : '';
+  if (named && (!/^[A-Za-z0-9._-]{1,40}$/.test(name) || name.startsWith('.'))) throw new UserError('give the account a short name: letters, numbers, dots, dashes or underscores (up to 40), e.g. work');
   const token = String(b.token || '').trim();
   if (action === 'add' && !/^[\x21-\x7e]{20,400}$/.test(token)) throw new UserError('that does not look like a Claude token. Run `claude setup-token` in a terminal and paste what it prints (sk-ant-oat…)');
-  const before = (host.info.claude_accounts?.accounts || []).find((a) => a.active)?.name || '';
-  const r = await askHost({ type: 'claude_account', action, name, ...(action === 'add' ? { token, use: b.use === true } : {}) });
+  const was = host.info.claude_accounts || {};
+  const before = (was.accounts || []).find((a) => a.active)?.name || (was.mode === 'login' ? ':login' : '');
+  const r = await askHost({ type: 'claude_account', action, name, ...(action === 'add' ? { token, use: b.use === true } : {}) }, { ms: action === 'signin' ? 20000 : 45000 });
   if (!r.ok) return r;
-  host.info.claude_accounts = { accounts: r.accounts, override: r.override };
+  host.info.claude_accounts = sanitizeClaudeAccounts(r);
   broadcast({ type: 'host', host: { connected: true, ...host.info, can_start: canStartHost() } });
-  const now = r.accounts.find((a) => a.active)?.name || '';
+  const now = r.accounts.find((a) => a.active)?.name || (r.mode === 'login' ? ':login' : '');
   r.restarted = { rooms: 0, agents: 0 };
   if ((now !== before || (action === 'add' && now === name)) && b.restart !== false)   // a switch, or a new token for the account in use
-    r.restarted = restartClaudeAgents(now ? `${HUMAN_NAME} switched the Claude account to "${now}"` : `${HUMAN_NAME} removed the Claude account in use; Claude agents use the normal sign-in`);
+    r.restarted = restartClaudeAgents(now === ':login' ? `${HUMAN_NAME} switched the Claude agents to their Claude sign-in, with the claude.ai connectors`
+      : now ? `${HUMAN_NAME} switched the Claude account to "${now}"` : `${HUMAN_NAME} removed the Claude account in use; Claude agents use the normal sign-in`);
   return r;
 }));
 api.post('/host/claude-account/:id', wrap((req) => hostAnswer(req, ['claude_account'], (b) => ({
@@ -2112,6 +2118,50 @@ api.post('/host/codex-accounts', wrap(async (req) => {
 }));
 api.post('/host/codex-account/:id', wrap((req) => hostAnswer(req, ['codex_account'], (b) => ({
   ok: !!b.ok, error: String(b.error || '').slice(0, 400), ...sanitizeCodexAccounts(b) }))));
+// ---------- Tools of a project (hosted MCP servers): Team settings → Tools, or an agent's request the human allows ----------
+// The host helper saves them in the project's settings and writes the agents' MCP configs; the agents that got or lost
+// a tool restart to load it (each continues its conversation).
+function sanitizeProjectTools(b) {
+  const str = (v, n) => String(v ?? '').slice(0, n);
+  const tool = (t) => ({ id: str(t?.id, 40), name: str(t?.name, 60), ...(t?.custom ? { custom: true, url: str(t.url, 400) } : {}),
+    agents: t?.agents === '*' ? '*' : (Array.isArray(t?.agents) ? t.agents.map((x) => str(x, 40)).slice(0, 50) : []),
+    params: t?.params && typeof t.params === 'object' ? t.params : {}, ...(t?.trusted ? { trusted: true } : {}) });
+  return { ok: !!b.ok, error: str(b.error, 400),
+    tools: (Array.isArray(b.tools) ? b.tools : []).slice(0, 30).map(tool).filter((t) => t.id),
+    agents: (Array.isArray(b.agents) ? b.agents : []).slice(0, 50).map((a) => ({ name: str(a?.name, 40), tool: str(a?.tool, 20) })),
+    catalog: (Array.isArray(b.catalog) ? b.catalog : []).slice(0, 40).map((c) => ({ id: str(c?.id, 40), name: str(c?.name, 60), summary: str(c?.summary, 300),
+      params: Array.isArray(c?.params) ? c.params.slice(0, 10) : [], token_env: str(c?.token_env, 60) })),
+    changed: (Array.isArray(b.changed) ? b.changed : []).map((x) => str(x, 40)).slice(0, 50),
+    how: str(b.how, 300), url: /^https:\/\//.test(b.url || '') ? str(b.url, 2000) : '', agent: str(b.agent, 40), started: b.started === true };
+}
+const projectSlug = (roomId) => { if (!roomId.startsWith('project:')) throw new UserError('tools belong to a project room'); return roomId.slice(8); };
+async function setProjectTools(roomId, tools, why) {
+  needHost();
+  const r = await askHost({ type: 'project_tools', action: 'set', project: projectSlug(roomId), tools });
+  if (!r.ok) return r;
+  const w = watcherFor(roomId), running = (r.changed || []).filter((a) => w?.agents?.includes(a));
+  for (const a of running) pushEvent(roomId, { type: 'restart', agent: a, quiet: true });
+  const names = new Map((r.catalog || []).map((c) => [c.id, c.name]));
+  const list = r.tools.map((t) => `${t.name || names.get(t.id) || t.id} (${t.agents === '*' ? 'everyone' : t.agents.map((a) => '`' + a + '`').join(', ')})`);
+  postNote(roomId, `🧰 ${why}. Tools now: ${list.join(', ') || 'none'}.${running.length ? ` Restarting ${running.map((a) => '`' + a + '`').join(', ')} to load them; each continues its conversation.` : ''}`);
+  return r;
+}
+api.get('/rooms/:id/tools', wrap(async (req) => {
+  const roomId = roomOf(req);
+  needHost();
+  return askHost({ type: 'project_tools', action: 'get', project: projectSlug(roomId) });
+}));
+api.post('/rooms/:id/tools', wrap(async (req) => {
+  const roomId = roomOf(req);
+  if (!Array.isArray(req.body?.tools)) throw new UserError('send the list of tools');
+  return setProjectTools(roomId, req.body.tools.slice(0, 30), `${HUMAN_NAME} changed the tools in the team settings`);
+}));
+api.post('/rooms/:id/tools/signin', wrap(async (req) => {
+  const roomId = roomOf(req);
+  needHost();
+  return askHost({ type: 'project_tools', action: 'signin', project: projectSlug(roomId), id: String(req.body?.id || '').slice(0, 40) }, { ms: 20000 });
+}));
+api.post('/host/project-tools/:id', wrap((req) => hostAnswer(req, ['project_tools'], sanitizeProjectTools)));
 api.post('/host/secret/:id', wrap((req) => hostAnswer(req, ['openrouter_key', 'api_key'], (b) =>
   ({ ok: !!b.ok, error: String(b.error || '').slice(0, 300), models: Number(b.models) || 0, masked: String(b.masked || '').slice(0, 40),
     source: ['env', 'file', 'project'].includes(b.source) ? b.source : '', ready: !!b.ready }))));
@@ -3028,6 +3078,69 @@ function denyAgentReq(r, why) {
 }
 const agentReqOf = (req) => { const r = agentReqs.get(Number(req.params.id)); if (!r) throw new UserError('unknown request'); return r; };
 
+// ---------- tools by chat: an agent asks for a tool (request_tool), only the human can allow it ----------
+const toolReqs = new RequestStore('tool', ['requested']);   // id -> { id, room_id, tool: {id, name, url?, custom?}, agents, by, reason, status }
+const toolReqView = (r) => ({ id: r.id, room_id: r.room_id, tool: r.tool, agents: r.agents, by: r.by, reason: r.reason, status: r.status, created_at: r.created_at, message_id: r.message_id || 0 });
+const toolReqChanged = (r) => { toolReqs.save(r); broadcast({ type: 'tool_request', request: toolReqView(r) }); };
+const TOOL_URL = /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?(\/[A-Za-z0-9._~\/%-]*)?(\?[A-Za-z0-9._~=&%,-]*)?$/;
+/** An agent asks for a tool for itself or teammates. Returns the request (or the one already waiting). */
+function requestTool(roomId, { tool, name, url, agents }, { by, reason }) {
+  if (!roomId.startsWith('project:')) throw new UserError('tools belong to a project room ("project:<slug>")');
+  const cat = (host.info.tools || []).find((t) => t.id === String(tool || '').toLowerCase() || t.name.toLowerCase() === String(tool || name || '').toLowerCase());
+  let t;
+  if (cat) t = { id: cat.id, name: cat.name };
+  else {
+    url = String(url || '').trim();
+    if (!TOOL_URL.test(url)) throw new UserError(`"${tool || name}" is not one of TropaAI's tools (${(host.info.tools || []).map((x) => x.id).join(', ') || 'none'}). For another service, give its MCP server address (https://…) as url. For Gmail, Google Drive or Calendar, ask ${HUMAN_NAME} to use the claude.ai connectors (Settings → Claude accounts → Your Claude sign-in) instead.`);
+    const nm = String(name || tool || new URL(url).hostname).trim().slice(0, 60);
+    t = { id: '', name: nm, url, custom: true };
+  }
+  const team = new Set((watcherFor(roomId)?.agents || []).map((x) => x.toLowerCase()));
+  let who = String(agents ?? '').trim() === '*' ? '*'
+    : [...new Set((Array.isArray(agents) ? agents : String(agents || by).split(/[\s,]+/)).map((n) => cleanName(String(n).replace(/^@/, ''))).filter(Boolean))];
+  if (who !== '*' && team.size) who = who.filter((n) => team.has(n.toLowerCase()));
+  if (who !== '*' && !who.length) throw new UserError('name the agents who need the tool (or "*" for the whole team)');
+  const dup = [...toolReqs.values()].find((r) => r.room_id === roomId && r.status === 'requested' && r.tool.name.toLowerCase() === t.name.toLowerCase());
+  if (dup) return { request: dup, existing: true };
+  const r = { id: toolReqs.nextId(), room_id: roomId, tool: t, agents: who, by, reason: String(reason || '').slice(0, 300), status: 'requested', created_at: Date.now() };
+  toolReqs.set(r.id, r);
+  r.message_id = postNote(roomId, `🧰 **@${by} asks for a tool: ${t.name}** for ${who === '*' ? 'the whole team' : who.map((n) => '@' + n).join(', ')}` +
+    `${t.custom ? ` (address: ${t.url})` : ''}\n${r.reason ? `Why: ${r.reason}\n` : ''}` +
+    `The agents act with your account in ${t.name}. Each use asks you first. @${HUMAN_NAME}: allow it with the button, or reply \`@tropa approve tool ${r.id}\` / \`@tropa deny tool ${r.id}\`.`);
+  toolReqChanged(r);
+  return { request: r };
+}
+async function approveToolReq(r) {
+  if (r.status !== 'requested') throw new UserError(`request #${r.id} is ${r.status}, not waiting for an answer`);
+  needHost();
+  const cur = await askHost({ type: 'project_tools', action: 'get', project: projectSlug(r.room_id) });
+  if (!cur.ok) throw new UserError(cur.error || 'the tools could not be read');
+  const tools = (cur.tools || []).map((x) => ({ ...x }));
+  const old = tools.find((x) => (r.tool.custom ? x.custom && x.url === r.tool.url : x.id === r.tool.id));
+  if (old) old.agents = old.agents === '*' || r.agents === '*' ? '*' : [...new Set([...(old.agents || []), ...r.agents])];
+  else tools.push(r.tool.custom ? { id: '', name: r.tool.name, url: r.tool.url, custom: true, agents: r.agents } : { id: r.tool.id, agents: r.agents, params: {} });
+  const res = await setProjectTools(r.room_id, tools, `${HUMAN_NAME} allowed ${r.tool.name} (request #${r.id})`);
+  if (!res.ok) throw new UserError(res.error || 'the tool could not be added');
+  r.status = 'approved'; toolReqChanged(r);
+  const tid = (res.tools || []).find((x) => (r.tool.custom ? x.url === r.tool.url : x.id === r.tool.id))?.id || r.tool.id;
+  if (r.by && watcherFor(r.room_id)) setTimeout(() => { try { fireWake(r.room_id, r.by, { manual: true, reason: `${HUMAN_NAME} allowed ${r.tool.name} (\`${tid}\`). It loads when you restart, which TropaAI does now. If a call says it is not signed in, ask ${HUMAN_NAME} to click Sign in next to ${r.tool.name} in ⋯ → Tools for agents.` }); } catch (e) { console.error(e); } }, 60e3);
+  return r;
+}
+function denyToolReq(r, why) {
+  if (r.status !== 'requested') throw new UserError(`request #${r.id} is ${r.status}, not waiting for an answer`);
+  r.status = 'denied'; toolReqChanged(r);
+  shareNote(r.room_id, `🚫 ${HUMAN_NAME} did not allow ${r.tool.name}${why ? `: ${why}` : ''}.`);
+  if (r.by && watcherFor(r.room_id)) try { fireWake(r.room_id, r.by, { manual: true, reason: `Your request for ${r.tool.name} was denied${why ? `: ${why}` : ''}. Work without it.` }); } catch (e) { console.error(e); }
+  return r;
+}
+const toolReqOf = (req) => { const r = toolReqs.get(Number(req.params.id)); if (!r) throw new UserError('unknown request'); return r; };
+api.get('/tool-requests', wrap((req) => {
+  const room = req.query.room ? normalizeRoomId(String(req.query.room)) : '';
+  return [...toolReqs.values()].filter((r) => !room || r.room_id === room).map(toolReqView);
+}));
+api.post('/tool-requests/:id/approve', wrap(async (req) => toolReqView(await approveToolReq(toolReqOf(req)))));
+api.post('/tool-requests/:id/deny', wrap((req) => toolReqView(denyToolReq(toolReqOf(req), String(req.body?.reason || '').slice(0, 200)))));
+
 // ---------- new rooms asked for by a lead (request_room): room_growth 'ask' → a card the human approves; 'auto' → created at once
 const roomReqs = new RequestStore('room', ['requested']);   // id -> { id, room_id, slug, name, brief, team, by, reason, status, message_id, created_at }
 const roomReqView = (r) => ({ id: r.id, room_id: r.room_id, slug: r.slug, name: r.name, brief: r.brief, team: r.team, path: r.path || '', by: r.by, reason: r.reason, status: r.status, message_id: r.message_id || 0, created_at: r.created_at });
@@ -3274,6 +3387,16 @@ function removalCommand(m) {
 }
 
 // chat: @tropa approve agent 3 · @tropa deny agent 3 · @tropa add agent NAME [cli] [model] [: role]
+const TOOL_CMD = /@tropa\s+(approve|allow|deny)\s+tool\s+#?(\d{1,6})/i;
+function toolCommand(m) {   // "@tropa approve tool 3" / "@tropa deny tool 3": the buttons of a tool request, in words
+  const c = String(m.content).match(TOOL_CMD);
+  if (!c) return false;
+  const r = toolReqs.get(Number(c[2]));
+  if (!r || r.room_id !== m.room_id) { shareNote(m.room_id, `⚠️ no tool request #${c[2]} in this room`); return true; }
+  const go = c[1].toLowerCase() === 'deny' ? Promise.resolve(denyToolReq(r)) : approveToolReq(r);
+  go.catch((e) => shareNote(m.room_id, `⚠️ ${e.message}`));
+  return true;
+}
 const AGENT_CMD = /@tropa\s+(?:(approve|deny)\s+agent\s+#?(\d{1,6})|add\s+agent\s+@?([A-Za-z0-9._-]{1,40})(?:\s+(claude|codex|opencode|qwen|gemini|agy)\b)?(?:\s+(?![:—-])([A-Za-z0-9._:/@-]{1,81}))?\s*(?:[:—-]\s*)?([^\n]*))/i;
 const CLONE_CMD = /@tropa\s+clone\s+@?([A-Za-z0-9._-]{1,40})(?:\s+as\s+@?([A-Za-z0-9._-]{1,40}))?(?:\s+(?:on\s+)?([A-Za-z0-9._:/@-]{1,80}))?/i;
 const ROOM_CMD = /@tropa\s+(approve|deny)\s+room\s+#?(\d{1,6})/i;
@@ -3409,7 +3532,7 @@ Object.assign(require('./lib/shared'), {
   applyProfile, askHuman, askRemoval, atList, attView, broadcast, cleanFileName, cleanName, cleanProjectPath, db,
   doRemoval, ensureRoom, fmtInbox, fmtMsgs, fmtTime, host, hostOnline, hoursLabel, inboxFor, markAllRead,
   markRead, mimeFor, newShare, ngrokReady, normalizeRoomId, postMessage, providerFromClient, pushEvent, q, qa,
-  registerAgent, renameAgent, requestAgent, requestRoom, requireRoom, resolveAgent, roomOf, rowToMessage,
+  registerAgent, renameAgent, requestAgent, requestRoom, requestTool, requireRoom, resolveAgent, roomOf, rowToMessage,
   shareChanged, shareNote, slugify, storeBlob, taskViews, teamMembers, updateTask, waitForMessages,
   wakeSettings, watcherFor, watcherRecord, watcherSay, watchers, wrap,
   humanName: () => HUMAN_NAME,
